@@ -81,8 +81,8 @@ internal struct FloatingRecorderView: View {
     private let hotAmber = Color(red: 1.0, green: 0.68, blue: 0.24)
     private let warmDraft = Color(red: 0.99, green: 0.80, blue: 0.58)
     private let emerald = Color(red: 0.16, green: 0.90, blue: 0.50)
-    private let spiceAmber = Color(red: 1.0, green: 0.70, blue: 0.12)
-    private let spiceRed = Color(red: 1.0, green: 0.25, blue: 0.22)
+    private let calmModestBlue = Color(red: 0.24, green: 0.78, blue: 1.0)
+    private let spiceRed = Color(red: 1.0, green: 0.26, blue: 0.22)
     private let stargateCyan = Color(red: 0.30, green: 0.92, blue: 1.0)
 
     private var recording: Bool { if case .recording = status { return true }; return false }
@@ -109,7 +109,7 @@ internal struct FloatingRecorderView: View {
     private func colorForSpiciness(_ spiciness: StargateEditSpiciness) -> Color {
         switch spiciness {
         case .noEdits: return emerald
-        case .modest: return spiceAmber
+        case .modest: return calmModestBlue
         case .spicy: return spiceRed
         }
     }
@@ -1340,7 +1340,7 @@ private struct HAL9000CockpitPanel: View {
                         let chipColor: Color = {
                             switch spice {
                             case .noEdits: return emerald
-                            case .modest: return amber
+                            case .modest: return electricCyan
                             case .spicy: return ruby
                             }
                         }()

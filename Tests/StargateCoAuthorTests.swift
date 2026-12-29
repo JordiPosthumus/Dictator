@@ -452,11 +452,13 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertNil(coord.handleSecondaryCommandTransition(isDown: true, now: 200.65))
         XCTAssertEqual(coord.handleSecondaryCommandTransition(isDown: false, now: 200.82), .doubleTapConfirmed)
 
-        // Verify system prompt explicitly protects upbeat warmth, 3-Gear engine, and non-hallucination guardrail
+        // Verify system prompt explicitly protects upbeat warmth, 3-Gear product engine, and zero-nanny restraint
         let sysPrompt = StargateContextOrganizer.buildStaticSystemPrompt(customGuidance: "")
         XCTAssertTrue(sysPrompt.contains("PRESERVE WARMTH, POSITIVITY & CAMARADERIE"))
         XCTAssertTrue(sysPrompt.contains("my bro"))
-        XCTAssertTrue(sysPrompt.contains("FRAME CONSIDERATIONS, NEVER INVENT ARBITRARY SPECS"))
+        XCTAssertTrue(sysPrompt.contains("ZERO NANNY GUARDRAILS, ZERO INVENTED SPECS, ZERO STALE HISTORY"))
+        XCTAssertTrue(sysPrompt.contains("NEVER PARROT STALE HISTORY"))
+        XCTAssertFalse(sysPrompt.contains("Oversight Radar"))
         XCTAssertTrue(sysPrompt.contains("GEAR 1 — CRUISE"))
         XCTAssertTrue(sysPrompt.contains("GEAR 2 — CO-PILOT"))
         XCTAssertTrue(sysPrompt.contains("GEAR 3 — LAUNCHPAD"))
