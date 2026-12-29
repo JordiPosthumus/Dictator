@@ -353,6 +353,11 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertTrue(sysPrompt.contains("GEAR 1 — CRUISE"))
         XCTAssertTrue(sysPrompt.contains("GEAR 2 — CO-PILOT"))
         XCTAssertTrue(sysPrompt.contains("GEAR 3 — LAUNCHPAD"))
+        XCTAssertTrue(sysPrompt.contains("TARGET RECIPIENT GATE"))
+        XCTAssertTrue(sysPrompt.contains("TOPIC PIVOT → GEAR 3"))
+        XCTAssertTrue(sysPrompt.contains("COLD-START CONTINUATION → GEAR 1 or 2"))
+        XCTAssertTrue(sysPrompt.contains("Interactive Grill-Me Closing"))
+        XCTAssertTrue(sysPrompt.contains("grill-me"))
 
         // Verify Gear badge parsing and 4096-token CoT headroom
         let parsedGear3 = StargateContextOrganizer.parseModelOutput(
