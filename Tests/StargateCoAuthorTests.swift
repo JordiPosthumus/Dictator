@@ -345,10 +345,40 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertNil(coord.handleSecondaryCommandTransition(isDown: true, now: 200.65))
         XCTAssertEqual(coord.handleSecondaryCommandTransition(isDown: false, now: 200.82), .doubleTapConfirmed)
 
-        // Verify system prompt explicitly protects upbeat warmth, affirmations, and camaraderie
+        // Verify system prompt explicitly protects upbeat warmth, 3-Gear engine, and non-hallucination guardrail
         let sysPrompt = StargateContextOrganizer.buildStaticSystemPrompt(customGuidance: "")
         XCTAssertTrue(sysPrompt.contains("PRESERVE WARMTH, POSITIVITY & CAMARADERIE"))
         XCTAssertTrue(sysPrompt.contains("my bro"))
+        XCTAssertTrue(sysPrompt.contains("FRAME CONSIDERATIONS, NEVER INVENT ARBITRARY SPECS"))
+        XCTAssertTrue(sysPrompt.contains("GEAR 1 — CRUISE"))
+        XCTAssertTrue(sysPrompt.contains("GEAR 2 — CO-PILOT"))
+        XCTAssertTrue(sysPrompt.contains("GEAR 3 — LAUNCHPAD"))
+
+        // Verify Gear badge parsing and 4096-token CoT headroom
+        let parsedGear3 = StargateContextOrganizer.parseModelOutput(
+            "[NOTE: Gear 3 · Expanded co-op survival vision pillars]\nHey man, fresh idea! Let's design a co-op wave survival game."
+        )
+        XCTAssertFalse(parsedGear3.isNoChange)
+        XCTAssertEqual(parsedGear3.note, "Gear 3 · Expanded co-op survival vision pillars")
+        XCTAssertEqual(parsedGear3.upgradedText, "Hey man, fresh idea! Let's design a co-op wave survival game.")
+
+        let samplePayload = StargateContextOrganizer.buildPrompt(
+            newDictation: "Hey man, fresh idea!",
+            activeTarget: nil,
+            recentHistory: [],
+            dictionaryTerms: [],
+            invocationMode: .ambientAuto,
+            wasExplicitlySummoned: false,
+            hasVisionSnapshot: true
+        )
+        XCTAssertTrue(samplePayload.userPrompt.contains("Read any visible agent questions"))
+        let reqData = StargateService.encodeChatRequestJSON(
+            model: "deepseek-v4.1-flash",
+            payload: samplePayload,
+            windowSnapshot: nil
+        )
+        let reqJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: reqData) as? [String: Any])
+        XCTAssertEqual(reqJSON["max_tokens"] as? Int, 4096)
 
         // Verify long rewritten text expands side-by-side layout height dynamically beyond compact height
         let longRewrite = Array(repeating: "Hey my bro, this is a rich multi-line rewritten paragraph that wraps across the half-width side-by-side card.", count: 8).joined(separator: "\n\n")
