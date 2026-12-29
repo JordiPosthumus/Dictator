@@ -37,6 +37,106 @@ final class StargateCoAuthorTests: XCTestCase {
 
         XCTAssertEqual(otherRepo.workspaceTitle, "my-backend-api")
         XCTAssertNotEqual(fileA.bucketKey, otherRepo.bucketKey)
+
+        // Two concurrent Antigravity conversations inside the EXACT SAME project MUST stay strictly air-gapped!
+        let sessionA = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 128,
+            windowTitle: "Scribe Kit App Check - Au..."
+        )
+        let sessionB = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 128,
+            windowTitle: "Thermometer UI Check - Au..."
+        )
+        let singleWordSession1 = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 128,
+            windowTitle: "Looper - shared-project"
+        )
+        let singleWordSession2 = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 128,
+            windowTitle: "Flipper - shared-project"
+        )
+        XCTAssertNotEqual(sessionA.bucketKey, sessionB.bucketKey)
+        XCTAssertNotEqual(singleWordSession1.bucketKey, singleWordSession2.bucketKey)
+
+        // Even two separate side-by-side OS windows with identically truncated 28-char titles or "New Conversation" stay air-gapped by windowID!
+        let truncatedWin1 = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 128,
+            windowTitle: "Long Benchmark Run Alpha..."
+        )
+        let truncatedWin2 = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 402,
+            windowTitle: "Long Benchmark Run Alpha..."
+        )
+        XCTAssertNotEqual(truncatedWin1.bucketKey, truncatedWin2.bucketKey)
+
+        // Two separate OS windows open on `.swift` files in the SAME repo ALSO stay strictly air-gapped by windowID,
+        // while file-hopping inside the SAME OS window (`windowID: 128`) shares the window's workspace memory!
+        let sameWinFile1 = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 128,
+            windowTitle: "ContentView.swift — Dictator"
+        )
+        let sameWinFile2 = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 128,
+            windowTitle: "StargateStore.swift — Dictator"
+        )
+        let separateWinFile = DictationTarget(
+            appName: "Antigravity",
+            bundleIdentifier: "com.google.antigravity",
+            windowID: 402,
+            windowTitle: "StargateStore.swift — Dictator"
+        )
+        XCTAssertEqual(sameWinFile1.bucketKey, sameWinFile2.bucketKey)
+        XCTAssertNotEqual(sameWinFile2.bucketKey, separateWinFile.bucketKey)
+
+        // Prove zero prompt cross-pollution when switching back and forth between Session A and Session B in the same repo
+        let baseNow = Date(timeIntervalSince1970: 1_800_010_000)
+        let interleavedSameProjectHistory: [StargateContextItem] = [
+            StargateContextItem(
+                id: UUID(),
+                timestamp: baseNow.addingTimeInterval(-120),
+                rawText: "SECRET_SESSION_A_TOPIC: Redesigning the menu bar moustache icon.",
+                acceptedUpgradeText: nil,
+                target: sessionA
+            ),
+            StargateContextItem(
+                id: UUID(),
+                timestamp: baseNow.addingTimeInterval(-60),
+                rawText: "SESSION_B_TOPIC: Tuning audio buffer ring latency.",
+                acceptedUpgradeText: nil,
+                target: sessionB
+            )
+        ]
+        let promptInB = StargateContextOrganizer.buildPrompt(
+            newDictation: "Now check the buffer underrun counter.",
+            activeTarget: sessionB,
+            recentHistory: interleavedSameProjectHistory,
+            dictionaryTerms: ["Dictator"],
+            invocationMode: .ambientAuto,
+            wasExplicitlySummoned: false,
+            hasVisionSnapshot: true,
+            now: baseNow
+        )
+        XCTAssertEqual(promptInB.includedSameTargetCount, 1)
+        XCTAssertEqual(promptInB.includedOtherWorkspaceCount, 0)
+        XCTAssertTrue(promptInB.userPrompt.contains("SESSION_B_TOPIC"))
+        XCTAssertFalse(promptInB.userPrompt.contains("SECRET_SESSION_A_TOPIC"), "Concurrent session in same repo must NEVER leak into active session!")
+        XCTAssertTrue(promptInB.userPrompt.contains("SPLIT-PANE AIR-GAP"))
     }
 
     func testTargetGroupedPromptGroupsByWorkspacePlacesActiveTargetLastAndFencesPersonalChats() {
@@ -230,6 +330,13 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertTrue(vaultApp.isVisionAndFieldMuted)
         XCTAssertFalse(normalWindow.isVisionAndFieldMuted)
 
+        let envrcDirtyWindow = DictationTarget(
+            appName: "Ghostty",
+            bundleIdentifier: "com.mitchellh.ghostty",
+            windowTitle: "nvim .envrc:14"
+        )
+        XCTAssertTrue(envrcDirtyWindow.isVisionAndFieldMuted)
+
         // Browser windows without a verified title auto-mute VISION so Private/Incognito tabs are never captured blindly
         let unverifiedSafari = DictationTarget(
             appName: "Safari",
@@ -359,7 +466,11 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertTrue(sysPrompt.contains("Interactive Grill-Me Closing"))
         XCTAssertTrue(sysPrompt.contains("grill-me"))
 
-        // Verify Gear badge parsing and 4096-token CoT headroom
+        // Verify Gear badge parsing (including combined `[NOTE: Gear 1 · NO_CHANGE]`) and 4096-token CoT headroom
+        let combinedNoChange = StargateContextOrganizer.parseModelOutput("[NOTE: Gear 1 · NO_CHANGE]")
+        XCTAssertTrue(combinedNoChange.isNoChange)
+        XCTAssertTrue(combinedNoChange.upgradedText.isEmpty)
+
         let parsedGear3 = StargateContextOrganizer.parseModelOutput(
             "[NOTE: Gear 3 · Expanded co-op survival vision pillars]\nHey man, fresh idea! Let's design a co-op wave survival game."
         )
@@ -376,7 +487,7 @@ final class StargateCoAuthorTests: XCTestCase {
             wasExplicitlySummoned: false,
             hasVisionSnapshot: true
         )
-        XCTAssertTrue(samplePayload.userPrompt.contains("Read any visible agent questions"))
+        XCTAssertTrue(samplePayload.userPrompt.contains("Read visible agent questions"))
         let reqData = StargateService.encodeChatRequestJSON(
             model: "deepseek-v4.1-flash",
             payload: samplePayload,
@@ -384,6 +495,181 @@ final class StargateCoAuthorTests: XCTestCase {
         )
         let reqJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: reqData) as? [String: Any])
         XCTAssertEqual(reqJSON["max_tokens"] as? Int, 4096)
+
+        // Verify 3-Level Spiciness Thermometer classification & locked 1040pt side-by-side frame across ALL 3 states (including NO EDITS!)
+        let rawSample = "Sounds good my bro, let's check the audio research loop strategy before tonight."
+        XCTAssertEqual(
+            StargateEditSpiciness.classify(rawText: rawSample, upgradedText: rawSample, note: "No edits needed", isNoChange: true),
+            .noEdits
+        )
+        XCTAssertEqual(
+            StargateEditSpiciness.classify(
+                rawText: "Make sure no PI leaks into the logs my bro.",
+                upgradedText: "Make sure no PII leaks into the logs, my bro.",
+                note: "Gear 1 · Fixed PI → PII",
+                isNoChange: false
+            ),
+            .modest
+        )
+        // Short contractions & pure filler trimming must stay Modest (never false-trigger Spicy)
+        XCTAssertEqual(
+            StargateEditSpiciness.classify(
+                rawText: "Its grill me",
+                upgradedText: "It's a grill-me.",
+                note: "Gear 1 · Polished typos",
+                isNoChange: false
+            ),
+            .modest
+        )
+        XCTAssertEqual(
+            StargateEditSpiciness.classify(
+                rawText: "Um uh wait yeah push it",
+                upgradedText: "Yeah, push it.",
+                note: "Gear 1 · Stripped stumbles",
+                isNoChange: false
+            ),
+            .modest
+        )
+        // Injecting a new clarification question onto an existing statement must elevate to Spicy
+        let fiftyWordBase = Array(repeating: "We want automatic audio recording cleanup in HistoryStore so local disks stay tidy.", count: 4).joined(separator: " ")
+        XCTAssertEqual(
+            StargateEditSpiciness.classify(
+                rawText: fiftyWordBase,
+                upgradedText: fiftyWordBase + " Before changing code, please confirm whether we should prune by age or total folder size?",
+                note: "Gear 2 · Added retention check",
+                isNoChange: false
+            ),
+            .spicy
+        )
+        let spicySample = """
+        Hey man, fresh idea! Let's design a browser-based co-op wave survival game.
+
+        - Core loop & feel: punchy knockback, hit-stop, and readable wave escalation.
+        - Drop-in co-op: safe mid-match spawns and host-drop recovery.
+        - Quick-link stack: zero-install browser link for friends.
+
+        Before writing code, grill me 1–2 short questions at a time on open design choices.
+        """
+        XCTAssertEqual(
+            StargateEditSpiciness.classify(
+                rawText: "Hey man fresh idea let's design a browser co-op wave survival game.",
+                upgradedText: spicySample,
+                note: "Gear 3 · Vision pillars + grill-me",
+                isNoChange: false
+            ),
+            .spicy
+        )
+
+        let screenAvail = CGSize(width: 1512, height: 982)
+        let noChangePhase = StargateHUDPhase.noChange(model: "deepseek-v4.1-flash", latencySeconds: 0.7, flightLogID: nil)
+        let noEditsReadyPhase = StargateHUDPhase.ready(
+            model: "deepseek-v4.1-flash",
+            nodeHeader: "local-node-1",
+            latencySeconds: 0.7,
+            tokensPerSecond: 110,
+            promptTokens: 1500,
+            cachedPromptTokens: 1280,
+            visionSnapshotKB: 120,
+            note: "No edits needed — exact spoken words",
+            upgradedText: rawSample,
+            reasoningTrace: "Already crisp.",
+            activeChoice: .upgraded,
+            flightLogID: nil
+        )
+        let modestReadyPhase = StargateHUDPhase.ready(
+            model: "deepseek-v4.1-flash",
+            nodeHeader: "local-node-1",
+            latencySeconds: 1.9,
+            tokensPerSecond: 115,
+            promptTokens: 1600,
+            cachedPromptTokens: 1280,
+            visionSnapshotKB: 124,
+            note: "Gear 2 · Polished phrasing & PII fix",
+            upgradedText: "Sounds good, my bro — let's check the audio research loop strategy and PII log scrubbing before tonight.",
+            reasoningTrace: "Gear 2 light polish.",
+            activeChoice: .upgraded,
+            flightLogID: nil
+        )
+        let spicyReadyPhase = StargateHUDPhase.ready(
+            model: "deepseek-v4.1-flash",
+            nodeHeader: "local-node-1",
+            latencySeconds: 4.5,
+            tokensPerSecond: 120,
+            promptTokens: 1600,
+            cachedPromptTokens: 1280,
+            visionSnapshotKB: 130,
+            note: "Gear 3 · Co-op pillars + interactive grill-me",
+            upgradedText: spicySample,
+            reasoningTrace: "Gear 3 blank-slate kickoff.",
+            activeChoice: .upgraded,
+            flightLogID: nil
+        )
+
+        let lNoChange = StargateHUDLayoutHelper.computeLayout(
+            transcript: rawSample, rawReferenceText: rawSample, finalTextIsNil: false, isEditing: false,
+            stargatePhase: noChangePhase, isReasoningExpanded: false, available: screenAvail
+        )
+        let lNoEdits = StargateHUDLayoutHelper.computeLayout(
+            transcript: rawSample, rawReferenceText: rawSample, finalTextIsNil: false, isEditing: false,
+            stargatePhase: noEditsReadyPhase, isReasoningExpanded: false, available: screenAvail
+        )
+        let lModest = StargateHUDLayoutHelper.computeLayout(
+            transcript: "Sounds good, my bro — let's check the audio research loop strategy and PII log scrubbing before tonight.",
+            rawReferenceText: rawSample, finalTextIsNil: false, isEditing: false,
+            stargatePhase: modestReadyPhase, isReasoningExpanded: false, available: screenAvail
+        )
+        let lSpicy = StargateHUDLayoutHelper.computeLayout(
+            transcript: spicySample, rawReferenceText: rawSample, finalTextIsNil: false, isEditing: false,
+            stargatePhase: spicyReadyPhase, isReasoningExpanded: false, available: screenAvail
+        )
+        XCTAssertEqual(lNoChange.size.width, 1040, "NO_CHANGE must render in the exact same 1040pt side-by-side width")
+        XCTAssertEqual(lNoEdits.size.width, 1040)
+        XCTAssertEqual(lModest.size.width, 1040)
+        XCTAssertEqual(lSpicy.size.width, 1040)
+
+        // Optional PNG snapshot export for visual verification across all 3 thermometer states
+        if let renderDir = ProcessInfo.processInfo.environment["DICTATOR_RENDER_DIR"], !renderDir.isEmpty {
+            let dirURL = URL(fileURLWithPath: renderDir, isDirectory: true)
+            try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+            let states: [(String, String, StargateHUDPhase, CGSize)] = [
+                ("1_no_edits.png", rawSample, noEditsReadyPhase, lNoEdits.size),
+                ("2_modest_edits.png", "Sounds good, my bro — let's check the audio research loop strategy and PII log scrubbing before tonight.", modestReadyPhase, lModest.size),
+                ("3_spicy_edits.png", spicySample, spicyReadyPhase, lSpicy.size)
+            ]
+            for (filename, activeTxt, phase, sz) in states {
+                let hud = FloatingRecorderView(
+                    status: .success,
+                    audioLevel: 0,
+                    recordingStartedAt: nil,
+                    lastDuration: 8,
+                    finalText: activeTxt,
+                    availableSize: screenAvail,
+                    stargatePhase: phase,
+                    rawReferenceText: rawSample,
+                    visionEnabled: true,
+                    visionPermissionGranted: true,
+                    memoryEnabled: true,
+                    autoModeEnabled: true,
+                    onPrimaryAction: {},
+                    onDismiss: {},
+                    onBeginEdit: {},
+                    onBeginEditSpecific: { _ in },
+                    onRecopy: {},
+                    onToggleStargateChoice: {},
+                    onInspectStargatePrompt: { _ in }
+                )
+                let host = NSHostingView(rootView: hud)
+                host.frame = CGRect(origin: .zero, size: sz)
+                host.wantsLayer = true
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: dirURL.appendingPathComponent(filename))
+                    }
+                }
+            }
+        }
 
         // Verify long rewritten text expands side-by-side layout height dynamically beyond compact height
         let longRewrite = Array(repeating: "Hey my bro, this is a rich multi-line rewritten paragraph that wraps across the half-width side-by-side card.", count: 8).joined(separator: "\n\n")

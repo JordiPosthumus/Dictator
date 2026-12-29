@@ -98,9 +98,26 @@ internal struct FloatingRecorderView: View {
     private var rightColumnWidth: CGFloat { max(220, size.width - sideWidth - 60) }
     private var hasLiveWords: Bool { !liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
+    private var currentEditSpiciness: StargateEditSpiciness? {
+        guard isComplete else { return nil }
+        let rawCandidate = (rawReferenceText?.isEmpty == false) ? rawReferenceText : finalText
+        return stargatePhase?.editSpiciness(rawReferenceText: rawCandidate)
+    }
+
+    private func colorForSpiciness(_ spiciness: StargateEditSpiciness) -> Color {
+        switch spiciness {
+        case .noEdits: return emerald
+        case .modest: return stargateCyan
+        case .spicy: return hotAmber
+        }
+    }
+
     private var activeAccent: Color {
         if isEditing { return hotAmber }
         if stargateRunning { return stargateCyan }
+        if stargateUpgradedActive, let spice = currentEditSpiciness {
+            return colorForSpiciness(spice)
+        }
         if stargateUpgradedActive { return stargateCyan }
         if isComplete { return emerald }
         if processing { return oceanCyan }
@@ -128,6 +145,7 @@ internal struct FloatingRecorderView: View {
                     editing: isEditing,
                     stargateRunning: stargateRunning,
                     stargateUpgraded: stargateUpgradedActive,
+                    editSpiciness: currentEditSpiciness,
                     tokensPerSecond: stargatePhase?.liveTokensPerSecond ?? 0,
                     shutterCounter: visionShutterCounter,
                     recordingStartedAt: recordingStartedAt,
@@ -250,7 +268,7 @@ internal struct FloatingRecorderView: View {
                     paused: isHovered,
                     glowActive: completionGlow,
                     reduceMotion: reduceMotion,
-                    emerald: stargateUpgradedActive ? stargateCyan : emerald,
+                    emerald: activeAccent,
                     amber: hotAmber
                 )
             } else {
@@ -281,7 +299,12 @@ internal struct FloatingRecorderView: View {
             case .running:
                 return "Raw Armed (⌘V) · Generating Processed…"
             case .ready(_, _, _, _, _, _, _, _, _, _, let choice, _):
+                if choice == .upgraded, let spice = currentEditSpiciness {
+                    return spice.headerTitleWhenArmed
+                }
                 return choice == .upgraded ? "✦ Processed Armed for ⌘V" : "Raw Armed for ⌘V"
+            case .noChange:
+                return StargateEditSpiciness.noEdits.headerTitleWhenArmed
             default:
                 return "Raw Armed for ⌘V"
             }
@@ -304,6 +327,9 @@ internal struct FloatingRecorderView: View {
                 let sec = Self.formatLatency(latency)
                 let speed = tps > 1 ? " · \(Int(tps.rounded())) tok/s" : ""
                 let cam = snapKB.map { " · 📷 \($0) KB" } ?? ""
+                if currentEditSpiciness == .noEdits {
+                    return "\(model) (\(sec)\(speed)\(cam)) · Exact spoken words preserved · ⌘V pastes & hides (⌘⌘ forces elevate)"
+                }
                 let activeName = (choice == .upgraded) ? "Processed" : "Raw"
                 return "\(model) (\(sec)\(speed)\(cam)) · ⌘V pastes glowing \(activeName) card · Double-tap ⌘⌘ to swap"
             case .idleCanSummon:
@@ -522,8 +548,8 @@ internal struct FloatingRecorderView: View {
 
     private func shouldRenderDedicatedCoAuthorView(_ phase: StargateHUDPhase) -> Bool {
         switch phase {
-        case .running, .ready: return true
-        case .idleCanSummon, .noChange, .failed: return false
+        case .running, .ready, .noChange: return true
+        case .idleCanSummon, .failed: return false
         }
     }
 
@@ -601,7 +627,9 @@ internal struct FloatingRecorderView: View {
             let logID
         ):
             VStack(alignment: .leading, spacing: 8) {
-                // Collapsible Inline Chain-of-Thought + KV Cache Telemetry Bar
+                let spiciness = currentEditSpiciness ?? .modest
+                let processedAccent = colorForSpiciness(spiciness)
+                let isNoEdits = (spiciness == .noEdits)
                 thoughtProcessDisclosureBar(
                     model: model,
                     latency: latency,
@@ -610,6 +638,7 @@ internal struct FloatingRecorderView: View {
                     cachedTokens: cachedTok,
                     snapKB: snapKB,
                     note: note,
+                    showSwapButton: !isNoEdits,
                     reasoningTrace: reasoningTrace,
                     flightLogID: logID
                 )
@@ -636,31 +665,73 @@ internal struct FloatingRecorderView: View {
                 HStack(alignment: .top, spacing: 12) {
                     sideBySideTextCard(
                         label: "RAW",
-                        statusPill: choice == .raw ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch",
+                        statusPill: isNoEdits ? "IDENTICAL" : (choice == .raw ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch"),
                         text: rawTextToShow,
-                        isArmed: choice == .raw,
+                        isArmed: !isNoEdits && choice == .raw,
                         accent: emerald,
                         maxHeight: cardHeight,
                         onSelect: {
-                            if choice != .raw { selectChoice(.raw) }
+                            if !isNoEdits && choice != .raw { selectChoice(.raw) }
                         },
                         onEdit: { onBeginEditSpecific?(rawTextToShow) }
                     )
 
                     sideBySideTextCard(
                         label: "✦ PROCESSED",
-                        statusPill: choice == .upgraded ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch",
+                        statusPill: (isNoEdits || choice == .upgraded) ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch",
                         text: upgradedText,
-                        isArmed: choice == .upgraded,
-                        accent: stargateCyan,
+                        isArmed: isNoEdits || choice == .upgraded,
+                        accent: processedAccent,
+                        spiciness: spiciness,
                         maxHeight: cardHeight,
                         onSelect: {
-                            if choice != .upgraded { selectChoice(.upgraded) }
+                            if !isNoEdits && choice != .upgraded { selectChoice(.upgraded) }
                         },
                         onEdit: { onBeginEditSpecific?(upgradedText) }
                     )
                 }
                 .animation(.spring(response: 0.22, dampingFraction: 0.82), value: choice)
+            }
+
+        case .noChange(let model, let latency, let logID):
+            VStack(alignment: .leading, spacing: 8) {
+                thoughtProcessDisclosureBar(
+                    model: model,
+                    latency: latency,
+                    tps: 0,
+                    promptTokens: 0,
+                    cachedTokens: 0,
+                    snapKB: nil,
+                    note: "No edits needed — exact spoken words",
+                    showSwapButton: false,
+                    reasoningTrace: "",
+                    flightLogID: logID
+                )
+
+                HStack(alignment: .top, spacing: 12) {
+                    sideBySideTextCard(
+                        label: "RAW",
+                        statusPill: "IDENTICAL",
+                        text: rawTextToShow,
+                        isArmed: false,
+                        accent: emerald,
+                        maxHeight: cardHeight,
+                        onSelect: {},
+                        onEdit: { onBeginEditSpecific?(rawTextToShow) }
+                    )
+
+                    sideBySideTextCard(
+                        label: "✦ PROCESSED",
+                        statusPill: "✓ WILL PASTE (⌘V)",
+                        text: rawTextToShow,
+                        isArmed: true,
+                        accent: emerald,
+                        spiciness: .noEdits,
+                        maxHeight: cardHeight,
+                        onSelect: {},
+                        onEdit: { onBeginEditSpecific?(rawTextToShow) }
+                    )
+                }
             }
 
         default:
@@ -674,6 +745,7 @@ internal struct FloatingRecorderView: View {
         text: String,
         isArmed: Bool,
         accent: Color,
+        spiciness: StargateEditSpiciness? = nil,
         maxHeight: CGFloat,
         onSelect: @escaping () -> Void,
         onEdit: (() -> Void)? = nil
@@ -683,6 +755,7 @@ internal struct FloatingRecorderView: View {
                 Text(label)
                     .font(.system(size: 10, weight: .heavy, design: .monospaced))
                     .foregroundStyle(isArmed ? accent : .white.opacity(0.42))
+                    .lineLimit(1)
 
                 if let onEdit {
                     Button(action: onEdit) {
@@ -696,11 +769,16 @@ internal struct FloatingRecorderView: View {
                     .help("Fix a word & teach Dictionary")
                 }
 
+                if let spiciness {
+                    spicinessThermometerPill(spiciness, prominent: isArmed)
+                }
+
                 Spacer(minLength: 4)
 
                 Text(statusPill)
                     .font(.system(size: 9.5, weight: isArmed ? .heavy : .semibold, design: .monospaced))
                     .foregroundStyle(isArmed ? .black.opacity(0.92) : .white.opacity(0.42))
+                    .lineLimit(1)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(isArmed ? accent : .white.opacity(0.06), in: Capsule())
@@ -840,6 +918,46 @@ internal struct FloatingRecorderView: View {
             )
     }
 
+    private func spicinessThermometerPill(_ spiciness: StargateEditSpiciness, prominent: Bool) -> some View {
+        let color = colorForSpiciness(spiciness)
+        let litBars = spiciness.filledBars
+        return HStack(spacing: 5) {
+            if spiciness == .spicy {
+                Image(systemName: "flame.fill")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(prominent ? color : color.opacity(0.75))
+            } else if spiciness == .noEdits {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 8.5, weight: .bold))
+                    .foregroundStyle(prominent ? color : color.opacity(0.75))
+            }
+
+            // 3-segment visual spiciness / gravity gauge
+            HStack(spacing: 2.5) {
+                ForEach(0..<3, id: \.self) { idx in
+                    let isBarLit = idx < litBars
+                    RoundedRectangle(cornerRadius: 1.8, style: .continuous)
+                        .fill(isBarLit ? color : .white.opacity(0.18))
+                        .frame(width: 7, height: 6)
+                        .shadow(color: (isBarLit && prominent) ? color.opacity(0.85) : .clear, radius: 2.5)
+                }
+            }
+
+            Text(spiciness.badgeLabel)
+                .font(.system(size: 9.2, weight: .heavy, design: .monospaced))
+                .foregroundStyle(prominent ? color : color.opacity(0.78))
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2.5)
+        .background(color.opacity(prominent ? 0.18 : 0.10), in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(color.opacity(prominent ? 0.75 : 0.35), lineWidth: 0.85)
+        )
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private func thoughtProcessDisclosureBar(
         model: String,
         latency: TimeInterval,
@@ -848,6 +966,7 @@ internal struct FloatingRecorderView: View {
         cachedTokens: Int,
         snapKB: Int?,
         note: String,
+        showSwapButton: Bool = true,
         reasoningTrace: String,
         flightLogID: UUID?
     ) -> some View {
@@ -871,7 +990,7 @@ internal struct FloatingRecorderView: View {
                 .buttonStyle(.plain)
             }
 
-            Text(model)
+            Text(shortModelLabel(model))
                 .font(.system(size: 10, weight: .bold, design: .monospaced))
                 .foregroundStyle(stargateCyan)
 
@@ -903,23 +1022,25 @@ internal struct FloatingRecorderView: View {
 
             Spacer(minLength: 4)
 
-            Button {
-                onToggleStargateChoice?()
-            } label: {
-                HStack(spacing: 4) {
-                    keycapPill("⌘", lit: bareTapCoordinator.firstTapPending)
-                    keycapPill("⌘", lit: false)
-                    Text("Swap")
-                        .font(.system(size: 9.5, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.92))
+            if showSwapButton {
+                Button {
+                    onToggleStargateChoice?()
+                } label: {
+                    HStack(spacing: 4) {
+                        keycapPill("⌘", lit: bareTapCoordinator.firstTapPending)
+                        keycapPill("⌘", lit: false)
+                        Text("Swap")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.92))
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2.5)
+                    .background(bareTapCoordinator.firstTapPending ? stargateCyan.opacity(0.16) : .white.opacity(0.07), in: Capsule())
+                    .overlay(Capsule().stroke(bareTapCoordinator.firstTapPending ? stargateCyan.opacity(0.65) : .white.opacity(0.22), lineWidth: 0.75))
                 }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2.5)
-                .background(bareTapCoordinator.firstTapPending ? stargateCyan.opacity(0.16) : .white.opacity(0.07), in: Capsule())
-                .overlay(Capsule().stroke(bareTapCoordinator.firstTapPending ? stargateCyan.opacity(0.65) : .white.opacity(0.22), lineWidth: 0.75))
+                .buttonStyle(.plain)
+                .help("Double-tap Command (⌘⌘) or click to swap between Raw and Processed")
             }
-            .buttonStyle(.plain)
-            .help("Double-tap Command (⌘⌘) or click to swap between Raw and Processed")
 
             if let onInspectStargatePrompt {
                 Button {
@@ -972,23 +1093,6 @@ internal struct FloatingRecorderView: View {
                 .foregroundStyle(.white.opacity(0.46))
         } else if isComplete {
             switch stargatePhase {
-            case .noChange(let model, let latency, let logID):
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark.seal.fill")
-                        .font(.system(size: 10))
-                        .foregroundStyle(stargateCyan.opacity(0.85))
-                    Text("\(model) (\(Self.formatLatency(latency))): Already crisp — Raw ready for ⌘V")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.white.opacity(0.55))
-                        .lineLimit(1)
-                    Spacer(minLength: 4)
-                    if let onInspectStargatePrompt {
-                        Button("Prompt ↗") { onInspectStargatePrompt(logID) }
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(stargateCyan.opacity(0.85))
-                            .buttonStyle(.plain)
-                    }
-                }
             case .failed(let message):
                 HStack(spacing: 5) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -1008,7 +1112,7 @@ internal struct FloatingRecorderView: View {
                         .font(.system(size: 11))
                         .foregroundStyle(.white.opacity(0.48))
                 }
-            case .running, .ready, .none:
+            case .running, .ready, .noChange, .none:
                 EmptyView()
             }
         }
@@ -1228,6 +1332,7 @@ private struct HAL9000CockpitPanel: View {
     let editing: Bool
     let stargateRunning: Bool
     let stargateUpgraded: Bool
+    var editSpiciness: StargateEditSpiciness? = nil
     let tokensPerSecond: Double
     let shutterCounter: Int
     let recordingStartedAt: Date?
@@ -1258,6 +1363,15 @@ private struct HAL9000CockpitPanel: View {
                     telemetryChip(text: "\(wordCount) W", color: amber, lit: wordCount > 0)
                     if stargateRunning && tokensPerSecond > 1 {
                         telemetryChip(text: "\(Int(tokensPerSecond.rounded())) T/S", color: electricCyan, lit: true)
+                    } else if stargateUpgraded, let spice = editSpiciness {
+                        let chipColor: Color = {
+                            switch spice {
+                            case .noEdits: return emerald
+                            case .modest: return electricCyan
+                            case .spicy: return amber
+                            }
+                        }()
+                        telemetryChip(text: spice.cockpitChipLabel, color: chipColor, lit: true)
                     } else {
                         telemetryChip(
                             text: stargateUpgraded ? "PROCESSED" : complete ? "RAW ⌘V" : active ? "LIVE" : "READY",

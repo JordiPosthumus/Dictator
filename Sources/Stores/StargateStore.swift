@@ -236,6 +236,7 @@ internal final class StargateStore: ObservableObject {
 
     func setOutcome(for entryID: UUID, outcome: StargateOutcome) {
         guard let idx = flightLog.firstIndex(where: { $0.id == entryID }) else { return }
+        if flightLog[idx].outcome == .noChange { return }
         flightLog[idx].outcome = outcome
         let entry = flightLog[idx]
         if outcome == .accepted {
