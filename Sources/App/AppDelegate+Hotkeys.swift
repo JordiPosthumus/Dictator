@@ -1,0 +1,202 @@
+import AppKit
+import os.log
+
+internal extension AppDelegate {
+    func configureShortcutMonitors() {
+        pressAndHoldMonitor?.stop()
+        pressAndHoldMonitor = nil
+        isHoldRecordingActive = false
+
+        let newConfiguration = PressAndHoldSettings.configuration()
+        pressAndHoldConfiguration = newConfiguration
+
+        guard newConfiguration.enabled else { return }
+
+        let keyUpHandler: (() -> Void)? = (newConfiguration.mode == .hold) ? { [weak self] in
+            self?.handlePressAndHoldKeyUp()
+        } : nil
+
+        let monitor = PressAndHoldKeyMonitor(
+            configuration: newConfiguration,
+            keyDownHandler: { [weak self] in
+                self?.handlePressAndHoldKeyDown()
+            },
+            keyUpHandler: keyUpHandler
+        )
+
+        pressAndHoldMonitor = monitor
+        monitor.start()
+    }
+
+    private func handlePressAndHoldKeyDown() {
+        switch pressAndHoldConfiguration.mode {
+        case .hold:
+            let intercepted = BareTapCoordinator.shared.handleModifierKeyDown { [weak self] in
+                self?.startRecordingFromPressAndHold()
+            }
+            if !intercepted {
+                startRecordingFromPressAndHold()
+            }
+        case .toggle:
+            handleHotkey(source: .pressAndHold)
+        }
+    }
+
+    private func handlePressAndHoldKeyUp() {
+        guard pressAndHoldConfiguration.mode == .hold else { return }
+        switch BareTapCoordinator.shared.handleModifierKeyUp() {
+        case .doubleTapConfirmed:
+            NotificationCenter.default.post(name: .stargateBareTapTriggered, object: nil)
+        case .firstBareTap, .chordIgnored:
+            return
+        case .passThroughToNormalStop:
+            stopRecordingFromPressAndHold()
+        }
+    }
+
+    private func startRecordingFromPressAndHold() {
+        guard ensureLocalSetupReady() else { return }
+        guard let recorder = audioRecorder else { return }
+
+        if recorder.isRecording {
+            isHoldRecordingActive = true
+            return
+        }
+
+        if !recorder.hasPermission {
+            showRecordingWindowForProcessing()
+            return
+        }
+
+        if recorder.startRecording() {
+            isHoldRecordingActive = true
+            showRecordingIndicator()
+            updateMenuBarIcon(isRecording: true)
+            soundManager.playRecordingStartSound()
+        } else {
+            isHoldRecordingActive = false
+            showRecordingWindowForProcessing {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    NotificationCenter.default.post(
+                        name: .recordingStartFailed,
+                        object: nil
+                    )
+                }
+            }
+        }
+    }
+
+    private func stopRecordingFromPressAndHold() {
+        guard isHoldRecordingActive else { return }
+        guard let recorder = audioRecorder, recorder.isRecording else {
+            isHoldRecordingActive = false
+            return
+        }
+
+        isHoldRecordingActive = false
+        updateMenuBarIcon(isRecording: false)
+
+        if recordingWindow?.isVisible == true {
+            NotificationCenter.default.post(name: .stopRecordingRequested, object: nil)
+        } else {
+            showRecordingWindowForProcessing {
+                NotificationCenter.default.post(name: .stopRecordingRequested, object: nil)
+            }
+        }
+    }
+
+    func handleHotkey(source: HotkeyTriggerSource) {
+        guard ensureLocalSetupReady() else { return }
+        if source == .standardHotkey && pressAndHoldConfiguration.enabled {
+            return
+        }
+
+        let immediateRecording = UserDefaults.standard.bool(forKey: "immediateRecording")
+
+        if immediateRecording {
+            guard let recorder = audioRecorder else {
+                Logger.app.error("AudioRecorder not available for immediate recording")
+                toggleRecordWindow()
+                return
+            }
+
+            if recorder.isRecording {
+                updateMenuBarIcon(isRecording: false)
+                if recordingWindow == nil || recordingWindow?.isVisible == false {
+                    toggleRecordWindow()
+                }
+                NotificationCenter.default.post(name: .stopRecordingRequested, object: nil)
+            } else {
+                if !recorder.hasPermission {
+                    toggleRecordWindow()
+                    return
+                }
+
+                if recorder.startRecording() {
+                    showRecordingIndicator()
+                    updateMenuBarIcon(isRecording: true)
+                    soundManager.playRecordingStartSound()
+                } else {
+                    toggleRecordWindow()
+                    NotificationCenter.default.post(
+                        name: .recordingStartFailed,
+                        object: nil
+                    )
+                }
+            }
+        } else {
+            toggleRecordWindow()
+        }
+    }
+
+    private func updateMenuBarIcon(isRecording: Bool) {
+        guard let button = statusItem?.button else { return }
+
+        if isRecording {
+            startRecordingAnimation()
+        } else {
+            stopRecordingAnimation()
+            button.image = AppSetupHelper.createMenuBarIcon()
+        }
+    }
+
+    private func startRecordingAnimation() {
+        guard let button = statusItem?.button else { return }
+
+        stopRecordingAnimation()
+
+        let redOutlineImage = AppSetupHelper.createMenuBarIcon(recordingActiveRed: true)
+        let blackImage = AppSetupHelper.createMenuBarIcon(recordingActiveRed: false)
+
+        button.image = redOutlineImage
+
+        var isRedState = true
+
+        let queue = DispatchQueue(label: "com.audiowhisper.animation", qos: .background)
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+
+        timer.schedule(deadline: .now(), repeating: 0.5)
+
+        timer.setEventHandler { [weak button] in
+            guard let button = button else { return }
+
+            isRedState.toggle()
+
+            Task { @MainActor in
+                button.image = isRedState ? redOutlineImage : blackImage
+            }
+        }
+
+        recordingAnimationTimer = timer
+        timer.resume()
+    }
+
+    private func stopRecordingAnimation() {
+        recordingAnimationTimer?.cancel()
+        recordingAnimationTimer = nil
+    }
+
+    @objc func onRecordingStopped() {
+        updateMenuBarIcon(isRecording: false)
+    }
+}
