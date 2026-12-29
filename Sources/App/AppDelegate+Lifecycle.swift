@@ -70,6 +70,7 @@ internal extension AppDelegate {
             showLocalSetup()
         }
 
+        runInstalledUIProofCaptureIfRequested()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

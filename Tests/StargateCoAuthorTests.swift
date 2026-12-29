@@ -622,10 +622,10 @@ final class StargateCoAuthorTests: XCTestCase {
             transcript: spicySample, rawReferenceText: rawSample, finalTextIsNil: false, isEditing: false,
             stargatePhase: spicyReadyPhase, isReasoningExpanded: false, available: screenAvail
         )
-        XCTAssertEqual(lNoChange.size.width, 1040, "NO_CHANGE must render in the exact same 1040pt side-by-side width")
-        XCTAssertEqual(lNoEdits.size.width, 1040)
-        XCTAssertEqual(lModest.size.width, 1040)
-        XCTAssertEqual(lSpicy.size.width, 1040)
+        XCTAssertEqual(lNoChange.size.width, 1080, "NO_CHANGE must render in the exact same 1080pt side-by-side width")
+        XCTAssertEqual(lNoEdits.size.width, 1080)
+        XCTAssertEqual(lModest.size.width, 1080)
+        XCTAssertEqual(lSpicy.size.width, 1080)
 
         // Optional PNG snapshot export for visual verification across all 3 thermometer states
         if let renderDir = ProcessInfo.processInfo.environment["DICTATOR_RENDER_DIR"], !renderDir.isEmpty {

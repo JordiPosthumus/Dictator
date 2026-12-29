@@ -38,11 +38,35 @@ internal enum StargateEditSpiciness: String, Codable, Equatable, Sendable, CaseI
         }
     }
 
+    var mercuryFillFraction: CGFloat {
+        switch self {
+        case .noEdits: return 0.20
+        case .modest: return 0.58
+        case .spicy: return 1.00
+        }
+    }
+
+    var thermometerTopTag: String {
+        switch self {
+        case .noEdits: return "CLEAN"
+        case .modest: return "MODEST"
+        case .spicy: return "SPICY"
+        }
+    }
+
+    var thermometerBottomSublabel: String {
+        switch self {
+        case .noEdits: return "NO EDITS"
+        case .modest: return "MEDIUM"
+        case .spicy: return "BIG EDIT"
+        }
+    }
+
     var headerTitleWhenArmed: String {
         switch self {
-        case .noEdits: return "✓ No Edits Made · Armed for ⌘V"
-        case .modest: return "✦ Modest Edits Armed for ⌘V"
-        case .spicy: return "🔥 Spicy Rewrite Armed for ⌘V — Quick Read"
+        case .noEdits: return "No Edits"
+        case .modest: return "Modest Edits"
+        case .spicy: return "Spicy Edits — Quick Read"
         }
     }
 
@@ -229,8 +253,9 @@ internal enum StargateHUDPhase: Equatable, Sendable {
 }
 
 internal enum StargateHUDLayoutHelper {
-    static let coAuthorTargetWidth: CGFloat = 1040
+    static let coAuthorTargetWidth: CGFloat = 1080
     static let sideColumnWidth: CGFloat = 196
+    static let centerThermometerWidth: CGFloat = 68
 
     /// Measures wrapped text height inside one 50/50 side-by-side card (`13.5 pt` font, `3.5 pt` line spacing,
     /// plus modest breathing slack for Markdown bullets and paragraph breaks).
@@ -316,7 +341,7 @@ internal enum StargateHUDLayoutHelper {
             let maxWidth = max(560, min(coAuthorTargetWidth, available.width - 48))
             let maxHeight = max(360, min(860, available.height - 64))
             let rightColumnWidth = max(320, maxWidth - sideColumnWidth - 58)
-            let singleCardTextWidth = max(140, (rightColumnWidth - 12) / 2 - 36)
+            let singleCardTextWidth = max(140, (rightColumnWidth - centerThermometerWidth - 20) / 2 - 36)
 
             let rawH = sideBySideCardTextHeight(rawCandidate, singleCardTextWidth: singleCardTextWidth)
             let longestCardBody = max(rawH, 140)
@@ -332,7 +357,7 @@ internal enum StargateHUDLayoutHelper {
             let maxWidth = max(560, min(coAuthorTargetWidth, available.width - 48))
             let maxHeight = max(360, min(860, available.height - 64))
             let rightColumnWidth = max(320, maxWidth - sideColumnWidth - 58)
-            let singleCardTextWidth = max(140, (rightColumnWidth - 12) / 2 - 36)
+            let singleCardTextWidth = max(140, (rightColumnWidth - centerThermometerWidth - 20) / 2 - 36)
 
             // Never let thinking/streaming tokens inflate the window beyond the Raw text size;
             // the window stays locked to Raw's height while streaming and resizes once to the final
@@ -351,7 +376,7 @@ internal enum StargateHUDLayoutHelper {
             let maxWidth = max(560, min(coAuthorTargetWidth, available.width - 48))
             let maxHeight = max(360, min(860, available.height - 64))
             let rightColumnWidth = max(320, maxWidth - sideColumnWidth - 58)
-            let singleCardTextWidth = max(140, (rightColumnWidth - 12) / 2 - 36)
+            let singleCardTextWidth = max(140, (rightColumnWidth - centerThermometerWidth - 20) / 2 - 36)
 
             let rawH = sideBySideCardTextHeight(rawCandidate, singleCardTextWidth: singleCardTextWidth)
             let upgradedH = sideBySideCardTextHeight(upgradedText, singleCardTextWidth: singleCardTextWidth)

@@ -80,7 +80,9 @@ internal struct FloatingRecorderView: View {
     private let oceanCyan = Color(red: 0.22, green: 0.80, blue: 0.98)
     private let hotAmber = Color(red: 1.0, green: 0.68, blue: 0.24)
     private let warmDraft = Color(red: 0.99, green: 0.80, blue: 0.58)
-    private let emerald = Color(red: 0.24, green: 0.88, blue: 0.60)
+    private let emerald = Color(red: 0.16, green: 0.90, blue: 0.50)
+    private let spiceAmber = Color(red: 1.0, green: 0.70, blue: 0.12)
+    private let spiceRed = Color(red: 1.0, green: 0.25, blue: 0.22)
     private let stargateCyan = Color(red: 0.30, green: 0.92, blue: 1.0)
 
     private var recording: Bool { if case .recording = status { return true }; return false }
@@ -107,8 +109,8 @@ internal struct FloatingRecorderView: View {
     private func colorForSpiciness(_ spiciness: StargateEditSpiciness) -> Color {
         switch spiciness {
         case .noEdits: return emerald
-        case .modest: return stargateCyan
-        case .spicy: return hotAmber
+        case .modest: return spiceAmber
+        case .spicy: return spiceRed
         }
     }
 
@@ -297,16 +299,16 @@ internal struct FloatingRecorderView: View {
         if isComplete {
             switch stargatePhase {
             case .running:
-                return "Raw Armed (⌘V) · Generating Processed…"
+                return "Refining…"
             case .ready(_, _, _, _, _, _, _, _, _, _, let choice, _):
                 if choice == .upgraded, let spice = currentEditSpiciness {
                     return spice.headerTitleWhenArmed
                 }
-                return choice == .upgraded ? "✦ Processed Armed for ⌘V" : "Raw Armed for ⌘V"
+                return choice == .upgraded ? "Processed" : "Raw Selected"
             case .noChange:
                 return StargateEditSpiciness.noEdits.headerTitleWhenArmed
             default:
-                return "Raw Armed for ⌘V"
+                return "Ready"
             }
         }
         if recording { return "Dictator Listening" }
@@ -318,32 +320,23 @@ internal struct FloatingRecorderView: View {
         if isEditing { return "⌘↩ Copy & Done · Esc Cancel" }
         if isComplete {
             switch stargatePhase {
-            case .running(_, let phase, let model, _, _, _, let tps, let snapKB):
+            case .running(_, _, let model, _, _, _, let tps, _):
                 let speed = tps > 1 ? " · \(Int(tps.rounded())) tok/s" : ""
-                let cam = snapKB.map { " · 📷 \($0) KB" } ?? ""
-                let verb = phase == .thinking ? "Reasoning" : "Drafting"
-                return "\(model) · \(verb)\(speed)\(cam) · ⌘V now pastes Raw (hides HUD), or wait ~2s for Processed"
-            case .ready(let model, _, let latency, let tps, _, _, let snapKB, _, _, _, let choice, _):
-                let sec = Self.formatLatency(latency)
-                let speed = tps > 1 ? " · \(Int(tps.rounded())) tok/s" : ""
-                let cam = snapKB.map { " · 📷 \($0) KB" } ?? ""
-                if currentEditSpiciness == .noEdits {
-                    return "\(model) (\(sec)\(speed)\(cam)) · Exact spoken words preserved · ⌘V pastes & hides (⌘⌘ forces elevate)"
-                }
-                let activeName = (choice == .upgraded) ? "Processed" : "Raw"
-                return "\(model) (\(sec)\(speed)\(cam)) · ⌘V pastes glowing \(activeName) card · Double-tap ⌘⌘ to swap"
+                return "\(shortModelLabel(model))\(speed)"
+            case .ready(let model, _, let latency, _, _, _, _, _, _, _, _, _):
+                return "\(shortModelLabel(model)) · \(Self.formatLatency(latency))"
             case .idleCanSummon:
-                return "\(modelDisplayName) · ⌘V pastes Raw · Double-tap ⌘⌘ to process with Dictator"
+                return modelDisplayName
             case .noChange(let model, let latency, _):
-                return "\(model) (\(Self.formatLatency(latency))) · Already crisp — Raw armed for ⌘V"
+                return "\(shortModelLabel(model)) · \(Self.formatLatency(latency))"
             case .failed(let msg):
-                return "\(msg) · Raw stays armed for ⌘V"
+                return msg
             case .none:
-                return "\(modelDisplayName) · Ready for ⌘V"
+                return modelDisplayName
             }
         }
-        if processing { return "\(modelDisplayName) · Native Metal pass" }
-        if recording { return streaming ? "\(modelDisplayName) · Live neural stream" : "\(modelDisplayName) · Local Metal" }
+        if processing { return "\(modelDisplayName) · Native Metal" }
+        if recording { return streaming ? "\(modelDisplayName) · Live stream" : "\(modelDisplayName) · Local Metal" }
         return "\(modelDisplayName) · Local Metal"
     }
 
@@ -559,41 +552,16 @@ internal struct FloatingRecorderView: View {
         let cardHeight = max(160, size.height - (isReasoningExpanded ? 296 : 154))
 
         switch phase {
-        case .running(_, let streamPhase, let model, let note, let partialText, let reasoningTrace, let tps, let snapKB):
+        case .running(_, let streamPhase, _, _, let partialText, let reasoningTrace, let tps, _):
             VStack(alignment: .leading, spacing: 8) {
-                // Compact live telemetry strip above the side-by-side panes
-                HStack(spacing: 6) {
-                    ProgressView().controlSize(.mini).tint(stargateCyan)
-                    Text("PROCESSING · \(model)")
-                        .font(.system(size: 9.5, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(stargateCyan)
-                    if tps > 1 {
-                        Text("\(Int(tps.rounded())) tok/s")
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(emerald)
-                    }
-                    if let kb = snapKB {
-                        Text("· 📷 \(kb) KB")
-                            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                            .foregroundStyle(.white.opacity(0.62))
-                    }
-                    if !note.isEmpty {
-                        Text("· \(note)")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.white.opacity(0.76))
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    Text("⌘V now pastes Raw & closes")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(emerald.opacity(0.92))
-                }
+                // Silent 22pt breathing reserve matching the `.ready` top bar — zero distracting text above RAW while thinking!
+                Color.clear.frame(height: 22)
 
-                // True 50 / 50 Side-by-Side Split: Glowing Armed RAW on Left · Live Streaming PROCESSED on Right
-                HStack(alignment: .top, spacing: 12) {
+                // True Side-by-Side Split with Center Spiciness Thermometer Column
+                HStack(alignment: .top, spacing: 10) {
                     sideBySideTextCard(
                         label: "RAW",
-                        statusPill: "✓ WILL PASTE (⌘V)",
+                        statusPill: "✓ ARMED (⌘V)",
                         text: rawTextToShow,
                         isArmed: true,
                         accent: emerald,
@@ -601,6 +569,13 @@ internal struct FloatingRecorderView: View {
                         onSelect: {},
                         onEdit: { onBeginEditSpecific?(rawTextToShow) }
                     )
+
+                    CenterSpicinessThermometerView(
+                        spiciness: nil,
+                        color: stargateCyan,
+                        cardHeight: cardHeight
+                    )
+                    .frame(width: StargateHUDLayoutHelper.centerThermometerWidth)
 
                     liveProcessingRightCard(
                         streamPhase: streamPhase,
@@ -661,8 +636,8 @@ internal struct FloatingRecorderView: View {
                     )
                 }
 
-                // True 50 / 50 Side-by-Side Split: Whichever card will paste has a bright glowing border + halo!
-                HStack(alignment: .top, spacing: 12) {
+                // True Side-by-Side Split with Unmistakable Center Green / Amber / Red Spiciness Thermometer!
+                HStack(alignment: .top, spacing: 10) {
                     sideBySideTextCard(
                         label: "RAW",
                         statusPill: isNoEdits ? "IDENTICAL" : (choice == .raw ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch"),
@@ -675,6 +650,13 @@ internal struct FloatingRecorderView: View {
                         },
                         onEdit: { onBeginEditSpecific?(rawTextToShow) }
                     )
+
+                    CenterSpicinessThermometerView(
+                        spiciness: spiciness,
+                        color: processedAccent,
+                        cardHeight: cardHeight
+                    )
+                    .frame(width: StargateHUDLayoutHelper.centerThermometerWidth)
 
                     sideBySideTextCard(
                         label: "✦ PROCESSED",
@@ -708,7 +690,7 @@ internal struct FloatingRecorderView: View {
                     flightLogID: logID
                 )
 
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
                     sideBySideTextCard(
                         label: "RAW",
                         statusPill: "IDENTICAL",
@@ -719,6 +701,13 @@ internal struct FloatingRecorderView: View {
                         onSelect: {},
                         onEdit: { onBeginEditSpecific?(rawTextToShow) }
                     )
+
+                    CenterSpicinessThermometerView(
+                        spiciness: .noEdits,
+                        color: emerald,
+                        cardHeight: cardHeight
+                    )
+                    .frame(width: StargateHUDLayoutHelper.centerThermometerWidth)
 
                     sideBySideTextCard(
                         label: "✦ PROCESSED",
@@ -920,41 +909,25 @@ internal struct FloatingRecorderView: View {
 
     private func spicinessThermometerPill(_ spiciness: StargateEditSpiciness, prominent: Bool) -> some View {
         let color = colorForSpiciness(spiciness)
-        let litBars = spiciness.filledBars
-        return HStack(spacing: 5) {
-            if spiciness == .spicy {
-                Image(systemName: "flame.fill")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(prominent ? color : color.opacity(0.75))
-            } else if spiciness == .noEdits {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 8.5, weight: .bold))
-                    .foregroundStyle(prominent ? color : color.opacity(0.75))
-            }
-
-            // 3-segment visual spiciness / gravity gauge
-            HStack(spacing: 2.5) {
-                ForEach(0..<3, id: \.self) { idx in
-                    let isBarLit = idx < litBars
-                    RoundedRectangle(cornerRadius: 1.8, style: .continuous)
-                        .fill(isBarLit ? color : .white.opacity(0.18))
-                        .frame(width: 7, height: 6)
-                        .shadow(color: (isBarLit && prominent) ? color.opacity(0.85) : .clear, radius: 2.5)
-                }
-            }
+        let fgColor: Color = (spiciness == .spicy) ? .white : .black.opacity(0.92)
+        return HStack(spacing: 4) {
+            Image(systemName: spiciness == .spicy ? "flame.fill" : (spiciness == .modest ? "thermometer.medium" : "checkmark.circle.fill"))
+                .font(.system(size: 9, weight: .black))
+                .foregroundStyle(prominent ? fgColor : color)
 
             Text(spiciness.badgeLabel)
-                .font(.system(size: 9.2, weight: .heavy, design: .monospaced))
-                .foregroundStyle(prominent ? color : color.opacity(0.78))
+                .font(.system(size: 9.5, weight: .black, design: .monospaced))
+                .foregroundStyle(prominent ? fgColor : color)
                 .lineLimit(1)
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 2.5)
-        .background(color.opacity(prominent ? 0.18 : 0.10), in: Capsule())
+        .padding(.vertical, 3)
+        .background(prominent ? color : color.opacity(0.16), in: Capsule())
         .overlay(
             Capsule()
-                .stroke(color.opacity(prominent ? 0.75 : 0.35), lineWidth: 0.85)
+                .stroke(color.opacity(prominent ? 0.95 : 0.45), lineWidth: 0.9)
         )
+        .shadow(color: prominent ? color.opacity(0.45) : .clear, radius: 4)
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -1367,8 +1340,8 @@ private struct HAL9000CockpitPanel: View {
                         let chipColor: Color = {
                             switch spice {
                             case .noEdits: return emerald
-                            case .modest: return electricCyan
-                            case .spicy: return amber
+                            case .modest: return amber
+                            case .spicy: return ruby
                             }
                         }()
                         telemetryChip(text: spice.cockpitChipLabel, color: chipColor, lit: true)
@@ -1884,6 +1857,150 @@ private struct HoveringCrunchingBrainOverlay: View {
                     .scaleEffect(scale)
             }
         }
+    }
+}
+
+/// Unmistakable center-bridge vertical Mercury / Spiciness Thermometer sitting directly
+/// between the `RAW` card (left) and `✦ PROCESSED` card (right).
+/// Signals edit gravity in 0.1s via Green (`NO EDITS`) · Amber (`MODEST`) · Spicy Red (`SPICY`).
+private struct CenterSpicinessThermometerView: View {
+    let spiciness: StargateEditSpiciness?
+    let color: Color
+    let cardHeight: CGFloat
+
+    private var fillFraction: CGFloat {
+        spiciness?.mercuryFillFraction ?? 0.12
+    }
+
+    private var isReady: Bool {
+        spiciness != nil
+    }
+
+    var body: some View {
+        let stemHeight = min(130, max(70, cardHeight - 102))
+        let filledHeight = max(8, stemHeight * fillFraction)
+        let topTag = spiciness?.thermometerTopTag ?? "WAIT"
+        let bottomSub = spiciness?.thermometerBottomSublabel ?? "…"
+        let tagTextColor: Color = (spiciness == .spicy) ? .white : .black.opacity(0.92)
+
+        VStack(spacing: 6) {
+            // Solid high-contrast top severity pill
+            HStack(spacing: 2.5) {
+                if spiciness == .spicy {
+                    Image(systemName: "flame.fill")
+                        .font(.system(size: 8, weight: .black))
+                }
+                Text(topTag)
+                    .font(.system(size: 8.5, weight: .black, design: .monospaced))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isReady ? tagTextColor : .white.opacity(0.45))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity)
+            .background(
+                Capsule()
+                    .fill(isReady ? color : Color.white.opacity(0.07))
+            )
+            .shadow(color: isReady ? color.opacity(0.55) : .clear, radius: 5)
+
+            Spacer(minLength: 0)
+
+            // Physical Glass Mercury Thermometer Stem + Graduated Tick Marks + Glowing Bulb
+            VStack(spacing: -5) {
+                HStack(spacing: 3) {
+                    thermometerTicks(height: stemHeight, alignRight: true)
+
+                    // Glass stem
+                    ZStack(alignment: .bottom) {
+                        Capsule()
+                            .fill(Color.black.opacity(0.62))
+                            .frame(width: 15, height: stemHeight)
+
+                        // Glowing rising mercury column
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: isReady
+                                        ? [color.opacity(0.85), color, .white.opacity(0.35)]
+                                        : [color.opacity(0.25), color.opacity(0.18)],
+                                    startPoint: .bottom,
+                                    endPoint: .top
+                                )
+                            )
+                            .frame(width: 9, height: filledHeight)
+                            .padding(.bottom, 3)
+                            .shadow(color: isReady ? color.opacity(0.85) : .clear, radius: 6)
+
+                        Capsule()
+                            .stroke(.white.opacity(0.26), lineWidth: 1.0)
+                            .frame(width: 15, height: stemHeight)
+                    }
+
+                    thermometerTicks(height: stemHeight, alignRight: false)
+                }
+
+                // Round glowing Mercury Bulb at base
+                ZStack {
+                    Circle()
+                        .fill(Color.black.opacity(0.75))
+                        .frame(width: 28, height: 28)
+
+                    Circle()
+                        .fill(
+                            RadialGradient(
+                                colors: isReady
+                                    ? [.white.opacity(0.55), color, color.opacity(0.80)]
+                                    : [color.opacity(0.35), color.opacity(0.15)],
+                                center: UnitPoint(x: 0.35, y: 0.35),
+                                startRadius: 1,
+                                endRadius: 13
+                            )
+                        )
+                        .frame(width: 22, height: 22)
+                        .shadow(color: isReady ? color.opacity(0.90) : .clear, radius: 8)
+
+                    Circle()
+                        .stroke(isReady ? color.opacity(0.85) : .white.opacity(0.22), lineWidth: 1.1)
+                        .frame(width: 28, height: 28)
+                }
+            }
+
+            Spacer(minLength: 0)
+
+            Text(bottomSub)
+                .font(.system(size: 8.2, weight: .heavy, design: .monospaced))
+                .foregroundStyle(isReady ? color : .white.opacity(0.35))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 5)
+        .padding(.vertical, 8)
+        .frame(height: max(154, cardHeight + 34))
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(isReady ? color.opacity(0.08) : Color.black.opacity(0.22))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(isReady ? color.opacity(0.65) : .white.opacity(0.10), lineWidth: isReady ? 1.4 : 0.8)
+        )
+        .padding(.vertical, 3)
+    }
+
+    private func thermometerTicks(height: CGFloat, alignRight: Bool) -> some View {
+        VStack(alignment: alignRight ? .trailing : .leading, spacing: 0) {
+            ForEach(0..<4, id: \.self) { idx in
+                let major = (idx == 0 || idx == 2)
+                Rectangle()
+                    .fill(.white.opacity(major ? 0.38 : 0.20))
+                    .frame(width: major ? 5 : 3, height: 1)
+                if idx < 3 {
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .frame(width: 5, height: max(40, height - 16))
     }
 }
 
