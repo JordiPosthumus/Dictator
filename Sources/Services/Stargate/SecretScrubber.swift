@@ -63,7 +63,7 @@ internal enum SensitiveContextPolicy {
     ]
 
     private static let sensitiveTitleRegex: NSRegularExpression? = try? NSRegularExpression(
-        pattern: #"(?i)(?:^|[\s/\\])(?:\.env(?:\.[a-z0-9_\-]+)?|id_rsa|id_ed25519|credentials\.json|secrets\.ya?ml)(?:$|[\s\u2014\-])|\b(?:private browsing|incognito)\b"#
+        pattern: #"(?i)(?:^|[\s/\\])(?:\.env(?:rc|\.[a-z0-9_\-]+)?|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials\.json|secrets\.ya?ml)(?:$|[\s\u2013\u2014\-:*+\)])|\b(?:private browsing|incognito)\b"#
     )
 
     /// Returns `true` when active-window Vision snapshots and text-field cursor snippets

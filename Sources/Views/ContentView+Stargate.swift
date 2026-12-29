@@ -90,7 +90,18 @@ internal extension ContentView {
             // or Processed auto-arms on completion, with a clear audio tick!
             preselectedChoiceWhileRunning = (preselectedChoiceWhileRunning == .upgraded) ? .raw : .upgraded
             soundManager.playCompletionSound()
-        case .ready(_, _, _, _, _, _, _, _, _, _, let activeChoice, _):
+        case .ready(_, _, _, _, _, _, _, let note, let upgradedText, _, let activeChoice, _):
+            let spice = StargateEditSpiciness.classify(
+                rawText: originalFinalText,
+                upgradedText: upgradedText,
+                note: note,
+                isNoChange: false
+            )
+            // If the run made zero edits, double-tapping `⌘⌘` summons an explicit deeper pass instead of swapping identical text!
+            if spice == .noEdits {
+                summonStargate(explicit: true)
+                return
+            }
             let next: StargateActiveChoice = (activeChoice == .upgraded) ? .raw : .upgraded
             applyStargateChoice(next)
         }
@@ -233,6 +244,7 @@ internal extension ContentView {
                     appName: t.appName,
                     bundleIdentifier: t.bundleIdentifier,
                     processID: t.processID,
+                    windowID: t.windowID,
                     windowTitle: t.windowTitle,
                     fieldRole: t.fieldRole,
                     fieldLabel: t.fieldLabel,
@@ -283,7 +295,14 @@ internal extension ContentView {
                 guard activeTranscriptionID == runSessionID, !transcriptWasPasted else { return }
                 store.markOnlineIfIdle(respondedModel: result.respondedModel)
 
-                if result.isNoChange {
+                let isEffectivelyNoChange = result.isNoChange || StargateEditSpiciness.classify(
+                    rawText: rawSnapshot,
+                    upgradedText: result.upgradedText,
+                    note: result.note,
+                    isNoChange: false
+                ) == .noEdits
+
+                if isEffectivelyNoChange {
                     let logID = store.recordFlightLog(
                         StargateFlightLogEntry(
                             id: UUID(),
@@ -309,17 +328,28 @@ internal extension ContentView {
                             outcome: .noChange
                         )
                     )
-                    stargatePhase = .noChange(
+                    // Render NO_CHANGE in the exact same 1040pt 50/50 side-by-side frame with the
+                    // calm emerald `NO EDITS` thermometer badge so the UI never jumps shape!
+                    stargatePhase = .ready(
                         model: result.respondedModel,
+                        nodeHeader: result.nodeHeader,
                         latencySeconds: result.latencySeconds,
+                        tokensPerSecond: result.tokensPerSecond,
+                        promptTokens: result.promptTokens,
+                        cachedPromptTokens: result.cachedPromptTokens,
+                        visionSnapshotKB: result.usedVisionSnapshot ? snapKB : nil,
+                        note: "No edits needed — exact spoken words",
+                        upgradedText: rawSnapshot,
+                        reasoningTrace: result.reasoningTrace,
+                        activeChoice: .upgraded,
                         flightLogID: logID
                     )
                     updateRecordingWindowSize()
-                    if !isCardHovered {
-                        let hold = max(3.2, TranscriptPresentation.duration(for: rawSnapshot))
-                        dismissDuration = hold
-                        remainingDismissDuration = hold
-                        scheduleAutoDismiss(after: hold, requestID: runSessionID)
+                    let hold: TimeInterval = 45.0
+                    dismissDuration = hold
+                    remainingDismissDuration = hold
+                    if !isCardHovered && !isReasoningExpanded {
+                        scheduleAutoDismiss(after: hold, requestID: runSessionID, gradualDecaySeconds: 15.0)
                     }
                     return
                 }

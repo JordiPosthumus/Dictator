@@ -8,6 +8,7 @@ internal struct DictationTarget: Codable, Equatable, Sendable {
     let appName: String
     let bundleIdentifier: String
     let processID: Int32?
+    let windowID: UInt32?
     let windowTitle: String?
     let fieldRole: String?
     let fieldLabel: String?
@@ -18,6 +19,7 @@ internal struct DictationTarget: Codable, Equatable, Sendable {
         appName: String,
         bundleIdentifier: String,
         processID: Int32? = nil,
+        windowID: UInt32? = nil,
         windowTitle: String? = nil,
         fieldRole: String? = nil,
         fieldLabel: String? = nil,
@@ -27,6 +29,7 @@ internal struct DictationTarget: Codable, Equatable, Sendable {
         self.appName = Self.clean(appName, maxLength: 80) ?? "Unknown App"
         self.bundleIdentifier = bundleIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
         self.processID = processID
+        self.windowID = windowID
         self.windowTitle = SecretScrubber.scrubOptional(Self.clean(windowTitle, maxLength: 140))
         self.fieldRole = Self.clean(fieldRole, maxLength: 48)
         self.fieldLabel = Self.clean(fieldLabel, maxLength: 96)
@@ -74,21 +77,35 @@ internal struct DictationTarget: Codable, Equatable, Sendable {
            last.caseInsensitiveCompare(appName) == .orderedSame {
             parts.removeLast()
         }
-        // In IDE / editor titles formatted as `CurrentFile.ext — ProjectName`, bucket by `ProjectName`
-        // so hopping across files in the same repo keeps one unbroken workspace thread.
-        if parts.count >= 2, Self.isEditorOrIDE(bundleIdentifier: bundleIdentifier, appName: appName) {
+        // In IDE / editor titles formatted strictly as `<SourceFilename.ext> — <ProjectName>`,
+        // bucket by `<ProjectName>` so hopping across source files in one repo stays coherent.
+        // CRITICAL AIR-GAP RULE: When the leading segment is an AI conversation/session title
+        // (e.g. `"Scribe Kit App Check - AudioWhisper"` or `"Audio Loop - my-project"`), NEVER strip it —
+        // preserve the full `<Conversation Title> › <Project>` so concurrent sessions in the same
+        // project stay strictly air-gapped!
+        if parts.count >= 2,
+           Self.isEditorOrIDE(bundleIdentifier: bundleIdentifier, appName: appName),
+           Self.looksLikeSourceFilename(parts[0]) {
             return parts.last
         }
         return parts.joined(separator: " › ")
     }
 
-    /// Stable grouping key for partitioning dictation history by target workspace.
+    /// Stable grouping key for partitioning dictation history by target workspace / session.
+    /// Includes `::win#<windowID>` whenever a macOS window ID is known so hopping across tabs or
+    /// files inside the *same* window (`win#128`) preserves continuity, while two separate side-by-side
+    /// OS windows (`win#128` vs `win#402`) stay strictly air-gapped under every title format.
     var bucketKey: String {
         let base = bundleIdentifier.isEmpty ? appName.lowercased() : bundleIdentifier.lowercased()
-        if let ws = workspaceTitle?.lowercased(), !ws.isEmpty {
-            return "\(base)::\(ws)"
+        let wsLower = workspaceTitle?.lowercased() ?? ""
+        let winSuffix: String = {
+            if let wid = windowID, wid > 0 { return "::win#\(wid)" }
+            return ""
+        }()
+        if !wsLower.isEmpty {
+            return "\(base)::\(wsLower)\(winSuffix)"
         }
-        return base
+        return "\(base)\(winSuffix)"
     }
 
     /// Human-readable header for the workspace bucket (e.g. `Antigravity › AudioWhisper`).
@@ -139,6 +156,35 @@ internal struct DictationTarget: Codable, Equatable, Sendable {
             "zed", "xcode", "jetbrains", "sublime", "nova"
         ]
         return keywords.contains { bundle.contains($0) || name.contains($0) }
+    }
+
+    private static let sourceFileExtensions: Set<String> = [
+        "swift", "py", "rs", "ts", "tsx", "js", "jsx", "mjs", "cjs",
+        "go", "c", "cc", "cpp", "cxx", "h", "hpp", "m", "mm",
+        "java", "kt", "scala", "rb", "php", "cs", "zig", "lua",
+        "sh", "zsh", "bash", "json", "jsonc", "yaml", "yml", "toml",
+        "xml", "plist", "html", "css", "scss", "sql", "md", "txt",
+        "astro", "vue", "svelte", "dockerfile", "makefile", "gradle"
+    ]
+
+    /// True ONLY when `segment` looks like an actual code/document filename (no spaces, not truncated
+    /// with `...`/`…`, and carries a known source extension or dotfile prefix like `.env.local`).
+    static func looksLikeSourceFilename(_ segment: String) -> Bool {
+        let trimmed = segment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              !trimmed.contains(" "),
+              !trimmed.hasSuffix("..."),
+              !trimmed.hasSuffix("…") else {
+            return false
+        }
+        if trimmed.hasPrefix(".") && trimmed.count > 1 {
+            return true
+        }
+        guard let dotIdx = trimmed.lastIndex(of: "."), dotIdx > trimmed.startIndex else {
+            return false
+        }
+        let ext = String(trimmed[trimmed.index(after: dotIdx)...]).lowercased()
+        return sourceFileExtensions.contains(ext)
     }
 
     private static func clean(_ value: String?, maxLength: Int) -> String? {
@@ -224,14 +270,15 @@ internal enum ActiveTargetInspector {
         }
 
         guard axTrusted else {
-            // Even without Accessibility, CoreGraphics returns the frontmost window title whenever
-            // Screen Recording (`VISION`) is granted, preserving workspace grouping & sensitive-tab checks.
-            let cgTitle = resolveWindowTitleViaWindowList(for: seed.pid)
+            // Even without Accessibility, CoreGraphics returns the frontmost window ID + title whenever
+            // Screen Recording (`VISION`) is granted, preserving per-session air-gapping & sensitive-tab checks.
+            let cgMeta = resolveWindowMetadataViaWindowList(for: seed.pid)
             return DictationTarget(
                 appName: seed.appName,
                 bundleIdentifier: seed.bundleIdentifier,
                 processID: seed.pid,
-                windowTitle: cgTitle,
+                windowID: cgMeta.windowID,
+                windowTitle: cgMeta.title,
                 capturedAt: seed.capturedAt
             )
         }
@@ -239,11 +286,15 @@ internal enum ActiveTargetInspector {
         let appElement = AXUIElementCreateApplication(seed.pid)
         AXUIElementSetMessagingTimeout(appElement, 0.025)
 
-        let windowTitle = resolveWindowTitle(from: appElement) ?? resolveWindowTitleViaWindowList(for: seed.pid)
+        let axTitle = resolveWindowTitle(from: appElement)
+        let cgMeta = resolveWindowMetadataViaWindowList(for: seed.pid, preferredTitle: axTitle)
+        let matchedWindowID = cgMeta.windowID
+        let windowTitle = axTitle ?? cgMeta.title
         let preliminary = DictationTarget(
             appName: seed.appName,
             bundleIdentifier: seed.bundleIdentifier,
             processID: seed.pid,
+            windowID: matchedWindowID,
             windowTitle: windowTitle,
             capturedAt: seed.capturedAt
         )
@@ -254,6 +305,7 @@ internal enum ActiveTargetInspector {
             appName: seed.appName,
             bundleIdentifier: seed.bundleIdentifier,
             processID: seed.pid,
+            windowID: matchedWindowID,
             windowTitle: windowTitle,
             fieldRole: focusedInfo.role,
             fieldLabel: focusedInfo.label,
@@ -278,13 +330,18 @@ internal enum ActiveTargetInspector {
         return nil
     }
 
-    private static func resolveWindowTitleViaWindowList(for pid: pid_t) -> String? {
+    private static func resolveWindowMetadataViaWindowList(
+        for pid: pid_t,
+        preferredTitle: String? = nil
+    ) -> (windowID: UInt32?, title: String?) {
         guard let infoList = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements],
             kCGNullWindowID
         ) as? [[String: Any]] else {
-            return nil
+            return (nil, nil)
         }
+
+        var candidates: [(windowID: UInt32?, title: String?)] = []
         for entry in infoList {
             guard let ownerPID = entry[kCGWindowOwnerPID as String] as? Int32,
                   ownerPID == pid else {
@@ -292,14 +349,37 @@ internal enum ActiveTargetInspector {
             }
             let layer = (entry[kCGWindowLayer as String] as? Int) ?? 0
             guard layer == 0 else { continue }
-            if let rawName = entry[kCGWindowName as String] as? String {
-                let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty {
-                    return trimmed
-                }
+
+            // Skip tiny Electron/macOS titlebar or invisible 30px chrome shims so we always
+            // match the real document/conversation window.
+            if let bounds = entry[kCGWindowBounds as String] as? [String: Any] {
+                let w = (bounds["Width"] as? NSNumber)?.doubleValue ?? 0
+                let h = (bounds["Height"] as? NSNumber)?.doubleValue ?? 0
+                if w < 120 || h < 80 { continue }
             }
+
+            let winNum = (entry[kCGWindowNumber as String] as? NSNumber)?.uint32Value
+            let rawName = (entry[kCGWindowName as String] as? String)?
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanTitle = (rawName?.isEmpty == false) ? rawName : nil
+            candidates.append((windowID: winNum, title: cleanTitle))
         }
-        return nil
+
+        if let want = preferredTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !want.isEmpty {
+            if let exact = candidates.first(where: { ($0.title ?? "").caseInsensitiveCompare(want) == .orderedSame }) {
+                return exact
+            }
+            // Never pick a background window whose non-nil title conflicts with `preferredTitle`;
+            // fall back to the frontmost window (`candidates.first`), which is focused in z-order.
+            if let untitledFront = candidates.first(where: { $0.title == nil }) {
+                return (windowID: untitledFront.windowID, title: want)
+            }
+            return (windowID: candidates.first?.windowID, title: want)
+        }
+        // `CGWindowListCopyWindowInfo` orders on-screen windows front-to-back: `candidates.first`
+        // is ALWAYS the frontmost window of `pid`. Never skip past an untitled frontmost window
+        // to borrow a background window's title or ID!
+        return candidates.first ?? (nil, nil)
     }
 
     private static func resolveFocusedField(

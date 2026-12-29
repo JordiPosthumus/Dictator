@@ -61,7 +61,11 @@ internal enum ActiveWindowSnapshotter {
                 return win.frame.width >= 120 && win.frame.height >= 80
             }
 
-            guard let chosen = selectBestWindow(from: candidateWindows, matchingTitle: target.windowTitle) else {
+            guard let chosen = selectBestWindow(
+                from: candidateWindows,
+                matchingWindowID: target.windowID,
+                matchingTitle: target.windowTitle
+            ) else {
                 return nil
             }
 
@@ -104,8 +108,16 @@ internal enum ActiveWindowSnapshotter {
         return rep.representation(using: .jpeg, properties: [.compressionFactor: quality])
     }
 
-    private static func selectBestWindow(from windows: [SCWindow], matchingTitle: String?) -> SCWindow? {
+    private static func selectBestWindow(
+        from windows: [SCWindow],
+        matchingWindowID: UInt32?,
+        matchingTitle: String?
+    ) -> SCWindow? {
         guard !windows.isEmpty else { return nil }
+        if let wid = matchingWindowID, wid > 0,
+           let exactWindow = windows.first(where: { $0.windowID == wid }) {
+            return exactWindow
+        }
         if let want = matchingTitle?.trimmingCharacters(in: .whitespacesAndNewlines), !want.isEmpty {
             if let exact = windows.first(where: { ($0.title ?? "").caseInsensitiveCompare(want) == .orderedSame }) {
                 return exact

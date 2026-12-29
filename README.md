@@ -46,9 +46,20 @@ Dictator was designed first and foremost to pair **100% local on-device speech**
 
 1. **Hold Right `⌘` and Talk:** Words stream live while the HAL 9000 ruby optical iris pulses with your real 3-band voice spectrum.
 2. **Release Right `⌘` (Zero Wait):** Your **Raw** transcript is copied to your clipboard the instant you let go. Want raw text with zero delay? Hit **`⌘V`** immediately — Dictator pastes and vanishes in `110 ms`, cancelling any unneeded LLM work.
-3. **Hovering Brain → Side-by-Side Choice:** While your model reasons, a calm pulsing neural brain hovers inside the right card (locking window height so fast thinking tokens never jerk your screen). The instant it finishes, **Raw** and **✦ Processed** sit side by side (`1040 pt` dual glass cards) with **✦ Processed** glowing and armed for **`⌘V`**.
+3. **Hovering Brain → Side-by-Side Choice + Spiciness Thermometer:** While your model reasons, a calm pulsing neural brain hovers inside the right card (locking window height so fast thinking tokens never jerk your screen). The instant it finishes, **Raw** and **✦ Processed** sit side by side inside a consistent `1080 pt` dual-card cockpit with a vertical **Spiciness Thermometer** dead-center between them — **Emerald Green (`NO EDITS`)**, **Calm Sky-Blue (`MODEST`)**, or **Red (`🔥 SPICY`)** — so you know in `0.1 s` whether it made minor polish or a major expansion worth reading before you hit **`⌘V`**.
 4. **Double-Tap `⌘⌘` Anytime to Swap:** Want Raw after all — or want to flip back to Processed? Double-tap Command (**`[⌘][⌘] Swap`**) as many times as you like to toggle the glowing armed card, then hit **`⌘V`** to paste and auto-hide.
 5. **Fix Once, Remember Forever (`✎` → `+ Remember`):** Click `✎` on either card to tweak a proper noun inline; Dictator spots the correction and offers a 1-click **`+ Remember`** dictionary rule so both local speech post-processing and your LLM co-pilot nail the spelling from then on.
+
+---
+
+## Automatic 3-Gear Product Co-Author Engine
+
+Dictator adapts automatically to *who* you are talking to and *what* you are trying to build — keeping your natural warmth and candor intact with zero corporate fluff or preachy QA boilerplate:
+
+- **Target Recipient Gate:** Writing to a human (`Mail`, `Messages`, `Slack`, `Discord`, `Notes`, social posts)? Dictator stays strictly in clean first-person prose polish. Talking to an AI coding agent or terminal (`Antigravity`, `Cursor`, `Claude`, `Windsurf`, `Zed`, `Xcode`, `Ghostty`, `iTerm2`)? Dictator engages its 3-Gear engine:
+  - **Gear 1 — Cruise (`NO EDITS` / `MODEST`):** Direct replies, UI/design feedback, status checks, and clear asks get crisp typo/rhythm cleanup with zero added sentences.
+  - **Gear 2 — Co-Pilot (`MODEST`):** Rapid-fire multi-part requests and screen-dependent shorthand (*"option 2"*, *"that error"*) get grounded from your active window and structured cleanly without unrequested lectures.
+  - **Gear 3 — Launchpad (`🔥 SPICY`):** Blank-slate kickoffs (a new app, game, or fresh uncharted concept) keep your excited hook front and center, flesh out the core product/UX pillars that make a `v1` shine, and close by asking the agent for a concise **1–2 question interactive `grill-me`** on open design forks before writing piles of code.
 
 ---
 
@@ -58,8 +69,8 @@ Right underneath the optical eye sit three physical-feeling toggles so you alway
 
 | Switch | What It Does | Privacy & Efficiency Guardrails |
 | :--- | :--- | :--- |
-| **`VISION`** | Attaches a crisp snapshot of your active window (`ScreenCaptureKit`, downscaled to `<= 1344 px` JPEG) so your co-pilot can resolve *"fix that error on the right"* or read visible code & charts. | **RAM-only** (never written to disk). Auto-mutes on password managers, secure fields, `.env` / key files, personal chats, and Private/Incognito or unverified browser windows. Falls back cleanly to text-only if a model is non-vision. |
-| **`MEMORY`** | Keeps a rolling 45-minute thread of your recent dictations so multi-turn trains of thought compound effortlessly. | Scoped to **Current App / Workspace Only** by default (optional cross-app toggle in Tuning). Auto-prunes expired & cancelled dictations. Uses **immutable `[HH:mm:ss]` prefixes** + 15-minute quantized epochs for **70%+ 256-token KV prefix cache hits** on vLLM / Stargate. |
+| **`VISION`** | Attaches a crisp snapshot of your active window (`ScreenCaptureKit`, downscaled to `<= 1344 px` JPEG) matched by frontmost OS `windowID`, with split-pane air-gapping so adjacent unfocused panes are ignored. | **RAM-only** (never written to disk). Auto-mutes on password managers, secure fields, `.env` / key files, personal chats, and Private/Incognito or unverified browser windows. Falls back cleanly to text-only if a model is non-vision. |
+| **`MEMORY`** | Keeps a rolling 45-minute thread of your recent dictations so multi-turn trains of thought compound effortlessly. | Air-gapped per session (**conversation title + OS `windowID`**) inside **Current App / Workspace Only** by default so concurrent threads in the same repo never cross-pollute. Uses **immutable `[HH:mm:ss]` prefixes** + 15-minute quantized epochs for **70%+ 256-token KV prefix cache hits** on vLLM / Stargate. |
 | **`AUTO`** | Automatically refines dictations of 5+ words in the background (`AMBIENT` mode outputs `[NOTE: NO_CHANGE]` when a short phrase is already crisp). | Flick off anytime to run in **Manual Summon** mode — pure local speech by default, double-tap **`⌘⌘`** only when you want the super-helper to elevate a prompt. |
 
 ---

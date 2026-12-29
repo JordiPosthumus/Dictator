@@ -432,7 +432,7 @@ internal struct StargateService: Sendable {
             "stream": true,
             "stream_options": ["include_usage": true],
             "temperature": 0.35,
-            "max_tokens": 2048
+            "max_tokens": 4096
         ]
         return (try? JSONSerialization.data(withJSONObject: root, options: [.withoutEscapingSlashes])) ?? Data()
     }
