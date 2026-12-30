@@ -32,7 +32,6 @@ internal struct ContentView: View {
     @State var dismissStartedAt: Date?
     @State var remainingDismissDuration: TimeInterval = 0
     @State var lastSavedRecordID: UUID?
-    @State var lastCompletedDuration: TimeInterval?
     @State var lastDictionaryHitCount = 0
     @State var dictionarySuggestion: DictionarySuggestion?
     @State var dictionarySavedBanner: String?
@@ -58,6 +57,8 @@ internal struct ContentView: View {
 
     @State var activeTranscriptionID: UUID?
     @State var stargatePhase: StargateHUDPhase?
+    @State var stargateRequestInspection: StargateRequestInspection?
+    @State var isDictatorInputOpen = false
     @State var stargateTask: Task<Void, Never>?
     @State var pendingStargateSummon = false
     @State var currentDictationContextID: UUID?
@@ -83,11 +84,9 @@ internal struct ContentView: View {
         FloatingRecorderView(
             status: statusViewModel.currentStatus,
             audioLevel: audioRecorder.audioLevel,
-            recordingStartedAt: audioRecorder.currentSessionStart,
             waveformSamples: audioRecorder.audioLevelHistory,
             meterState: audioRecorder.meterState,
             modelDisplayName: parakeetService.selectedModel.displayName,
-            lastDuration: lastCompletedDuration ?? audioRecorder.lastRecordingDuration,
             dictionaryHitCount: lastDictionaryHitCount,
             stableText: streamingPreview.stableText,
             draftText: streamingPreview.draftText,
@@ -113,6 +112,7 @@ internal struct ContentView: View {
             availableSize: transcriptAvailableSize,
             stargatePhase: stargatePhase,
             rawReferenceText: originalFinalText,
+            stargateInspection: stargateRequestInspection,
             visionEnabled: stargateVisionEnabled,
             visionPermissionGranted: visionPermissionGranted,
             visionMutedForTarget: lastVisionMutedForTarget,
@@ -139,6 +139,7 @@ internal struct ContentView: View {
             onSelectStargateChoice: { choice in applyStargateChoice(choice) },
             onCancelStargate: cancelStargateRun,
             onInspectStargatePrompt: { logID in openStargatePromptInspector(flightLogID: logID) },
+            onDictatorInputVisibilityChanged: handleDictatorInputVisibility,
             onToggleVision: toggleVisionSwitch,
             onToggleMemory: toggleMemorySwitch,
             onToggleAutoMode: toggleAutoSwitch,

@@ -50,7 +50,6 @@ final class RecorderPreviewRenderTests: XCTestCase {
         let showcaseStable = "Capture the thought while it’s still fresh. Speak naturally, watch your words appear, and keep your attention on what you want to say.\n\n"
         let showcaseDraft = "Your voice stays on your Mac. When you’re finished, the complete transcript is ready to paste wherever you’re working."
         try render(FloatingRecorderView(status: .recording, audioLevel: 0.68,
-            recordingStartedAt: Date().addingTimeInterval(-18),
             waveformSamples: (0..<48).map { Float(0.48 + sin(Double($0) * 0.32) * 0.20) },
             stableText: showcaseStable, draftText: showcaseDraft, streaming: true,
             onPrimaryAction: {}, onDismiss: {}),
@@ -58,13 +57,13 @@ final class RecorderPreviewRenderTests: XCTestCase {
             size: TranscriptPresentation.size(finalText: nil, live: true, liveText: showcaseStable + showcaseDraft))
         try render(RecorderStreamingFixture(meter: meter), to: directory.appendingPathComponent("streaming.png"),
                    size: TranscriptPresentation.size(finalText: nil, live: true), meter: meter)
-        let processing = FloatingRecorderView(status: .processing("Transcribing"), audioLevel: 0, recordingStartedAt: nil,
+        let processing = FloatingRecorderView(status: .processing("Transcribing"), audioLevel: 0,
             stableText: "Let’s keep dictation simple, ", draftText: "and make every word count.", streaming: true,
             onPrimaryAction: {}, onDismiss: {})
         try render(processing, to: directory.appendingPathComponent("processing.png"), size: TranscriptPresentation.size(finalText: nil, live: true))
         let text = "Let’s keep dictation simple, and make every word count."
-        let complete = FloatingRecorderView(status: .success, audioLevel: 0, recordingStartedAt: nil,
-            modelDisplayName: "Bark 3.0 Pro", lastDuration: 6.0, dictionaryHitCount: 1,
+        let complete = FloatingRecorderView(status: .success, audioLevel: 0,
+            modelDisplayName: "Bark 3.0 Pro", dictionaryHitCount: 1,
             finalText: text, dismissTotalDuration: 3.0, dismissRemainingDuration: 2.1,
             onPrimaryAction: {}, onDismiss: {}, onBeginEdit: {}, onRecopy: {})
         try render(complete, to: directory.appendingPathComponent("complete.png"), size: TranscriptPresentation.size(finalText: text, live: false))
@@ -73,9 +72,7 @@ final class RecorderPreviewRenderTests: XCTestCase {
         let editingView = FloatingRecorderView(
             status: .success,
             audioLevel: 0,
-            recordingStartedAt: nil,
             modelDisplayName: "Bark 3.0 Pro",
-            lastDuration: 8.0,
             finalText: editingBuffer,
             isEditing: true,
             editableText: Binding(get: { editingBuffer }, set: { editingBuffer = $0 }),
@@ -92,20 +89,20 @@ final class RecorderPreviewRenderTests: XCTestCase {
             size: TranscriptPresentation.size(finalText: editingBuffer, live: false, editing: true)
         )
         let longText = String(repeating: "A beautiful, quiet space for your words. Speak naturally and let the final pass bring everything together. ", count: 6)
-        try render(FloatingRecorderView(status: .success, audioLevel: 0, recordingStartedAt: nil, finalText: longText, onPrimaryAction: {}, onDismiss: {}),
+        try render(FloatingRecorderView(status: .success, audioLevel: 0, finalText: longText, onPrimaryAction: {}, onDismiss: {}),
                    to: directory.appendingPathComponent("complete-long.png"), size: TranscriptPresentation.size(finalText: longText, live: false))
         let paragraph = String(repeating: "The transcript grows with the conversation, keeping complete thoughts visible beside the familiar voice display. ", count: 15)
-        try render(FloatingRecorderView(status: .recording, audioLevel: 0.7, recordingStartedAt: Date().addingTimeInterval(-65),
+        try render(FloatingRecorderView(status: .recording, audioLevel: 0.7,
             waveformSamples: Array(repeating: 0.7, count: 48), stableText: String(paragraph.dropLast(120)), draftText: String(paragraph.suffix(120)), streaming: true, onPrimaryAction: {}, onDismiss: {}),
             to: directory.appendingPathComponent("streaming-long.png"),
             size: TranscriptPresentation.size(finalText: nil, live: true, liveText: paragraph))
         let hugeText = String(repeating: paragraph, count: 8)
         let smallerScreen = CGSize(width: 800, height: 600)
-        try render(FloatingRecorderView(status: .success, audioLevel: 0, recordingStartedAt: nil,
+        try render(FloatingRecorderView(status: .success, audioLevel: 0,
             finalText: hugeText, availableSize: smallerScreen, onPrimaryAction: {}, onDismiss: {}),
             to: directory.appendingPathComponent("complete-overflow.png"),
             size: TranscriptPresentation.size(finalText: hugeText, live: false, available: smallerScreen))
-        let offline = FloatingRecorderView(status: .recording, audioLevel: 0, recordingStartedAt: nil, onPrimaryAction: {}, onDismiss: {})
+        let offline = FloatingRecorderView(status: .recording, audioLevel: 0, onPrimaryAction: {}, onDismiss: {})
         try render(offline, to: directory.appendingPathComponent("streaming-off.png"), size: TranscriptPresentation.size(finalText: nil, live: false))
     }
 
@@ -136,9 +133,8 @@ private final class RecorderMeterFixture: ObservableObject {
 
 private struct RecorderStreamingFixture: View {
     @ObservedObject var meter: RecorderMeterFixture
-    let started = Date().addingTimeInterval(-12)
     var body: some View {
-        FloatingRecorderView(status: .recording, audioLevel: meter.level, recordingStartedAt: started,
+        FloatingRecorderView(status: .recording, audioLevel: meter.level,
             waveformSamples: (0..<48).map { index in Float(max(0, sin(Double(index) * 0.33) * 0.28 + sin(Double(index) * 0.71) * 0.23 + 0.40)) },
             stableText: "Let’s keep dictation simple, ", draftText: "and make every word count.", streaming: true,
             onPrimaryAction: {}, onDismiss: {})

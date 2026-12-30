@@ -19,6 +19,8 @@ internal extension ContentView {
         stargateTask?.cancel()
         stargateTask = nil
         stargatePhase = nil
+        stargateRequestInspection = nil
+        isDictatorInputOpen = false
         isReasoningExpanded = false
         pendingStargateSummon = false
         preselectedChoiceWhileRunning = .upgraded
@@ -26,6 +28,57 @@ internal extension ContentView {
         currentDictationTarget = nil
         lastVisionMutedForTarget = false
         syncBareTapReadiness()
+    }
+
+    /// Keeps the HUD alive while the read-only Dictator Input inspector is open, then resumes
+    /// the normal auto-dismiss hold once it closes.
+    func handleDictatorInputVisibility(_ isOpen: Bool) {
+        let wasOpen = isDictatorInputOpen
+        isDictatorInputOpen = isOpen
+        guard isOpen else {
+            guard wasOpen,
+                  stargateRequestInspection != nil,
+                  finalText != nil,
+                  !isCardHovered,
+                  !isReasoningExpanded,
+                  !audioRecorder.isRecording,
+                  !isProcessing,
+                  !isEditingTranscript else { return }
+            let isCoAuthorReady: Bool = {
+                if case .ready = stargatePhase { return true }
+                return false
+            }()
+            let hold: TimeInterval = isCoAuthorReady ? 45.0 : max(3.0, TranscriptPresentation.duration(for: finalText ?? ""))
+            dismissDuration = hold
+            remainingDismissDuration = hold
+            if let window = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }) {
+                window.alphaValue = 1.0
+            }
+            scheduleAutoDismiss(
+                after: hold,
+                requestID: activeTranscriptionID,
+                gradualDecaySeconds: isCoAuthorReady ? 15.0 : 0
+            )
+            return
+        }
+        completionTask?.cancel()
+        completionTask = nil
+        dismissStartedAt = nil
+        if let window = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }) {
+            window.alphaValue = 1.0
+        }
+    }
+
+    /// If Stargate silently retried text-only after rejecting image input, make the inspector
+    /// reflect what the accepted request actually contained.
+    func syncInspectionVisionUsage(usedVisionSnapshot: Bool) {
+        guard var inspection = stargateRequestInspection,
+              inspection.screenshotIncluded != usedVisionSnapshot else { return }
+        inspection.screenshotIncluded = usedVisionSnapshot
+        inspection.screenshotFallbackNote = usedVisionSnapshot
+            ? nil
+            : "The endpoint rejected image input, so this run was retried as text only. The screenshot above was captured but not used in the accepted request."
+        stargateRequestInspection = inspection
     }
 
     /// Invoked right after a dictation finishes and `Raw` is ALREADY on the clipboard.
@@ -267,6 +320,15 @@ internal extension ContentView {
                 windowMinutes: windowMinutes
             )
             let snapKB = windowImage?.sizeKB
+            stargateRequestInspection = StargateRequestInspection(
+                requestedModel: requestedModel,
+                modeLabel: explicit ? "Manual R⌘" : "Auto",
+                targetBreadcrumb: promptPayload.targetBreadcrumb,
+                systemPrompt: promptPayload.systemPrompt,
+                userPrompt: promptPayload.userPrompt,
+                windowSnapshot: windowImage,
+                visionSwitchOn: visionEnabled
+            )
 
             do {
                 let result = try await service.streamCoAuthor(
@@ -294,6 +356,7 @@ internal extension ContentView {
                 try Task.checkCancellation()
                 guard activeTranscriptionID == runSessionID, !transcriptWasPasted else { return }
                 store.markOnlineIfIdle(respondedModel: result.respondedModel)
+                syncInspectionVisionUsage(usedVisionSnapshot: result.usedVisionSnapshot)
 
                 let isEffectivelyNoChange = result.isNoChange || StargateEditSpiciness.classify(
                     rawText: rawSnapshot,
@@ -328,6 +391,7 @@ internal extension ContentView {
                             outcome: .noChange
                         )
                     )
+                    stargateRequestInspection?.logID = logID
                     // Render NO_CHANGE in the exact same 1040pt 50/50 side-by-side frame with the
                     // calm emerald `NO EDITS` thermometer badge so the UI never jumps shape!
                     stargatePhase = .ready(
@@ -338,7 +402,7 @@ internal extension ContentView {
                         promptTokens: result.promptTokens,
                         cachedPromptTokens: result.cachedPromptTokens,
                         visionSnapshotKB: result.usedVisionSnapshot ? snapKB : nil,
-                        note: "No edits needed — exact spoken words",
+                        note: "No edits needed: exact spoken words",
                         upgradedText: rawSnapshot,
                         reasoningTrace: result.reasoningTrace,
                         activeChoice: .upgraded,
@@ -348,7 +412,7 @@ internal extension ContentView {
                     let hold: TimeInterval = 45.0
                     dismissDuration = hold
                     remainingDismissDuration = hold
-                    if !isCardHovered && !isReasoningExpanded {
+                    if !isCardHovered && !isReasoningExpanded && !isDictatorInputOpen {
                         scheduleAutoDismiss(after: hold, requestID: runSessionID, gradualDecaySeconds: 15.0)
                     }
                     return
@@ -397,6 +461,7 @@ internal extension ContentView {
                         outcome: initialChoice == .upgraded ? .accepted : .keptRaw
                     )
                 )
+                stargateRequestInspection?.logID = logID
 
                 stargatePhase = .ready(
                     model: result.respondedModel,
@@ -419,7 +484,7 @@ internal extension ContentView {
                 let hold: TimeInterval = 45.0
                 dismissDuration = hold
                 remainingDismissDuration = hold
-                if !isCardHovered && !isReasoningExpanded {
+                if !isCardHovered && !isReasoningExpanded && !isDictatorInputOpen {
                     scheduleAutoDismiss(after: hold, requestID: runSessionID, gradualDecaySeconds: 15.0)
                 }
             } catch is CancellationError {
@@ -433,7 +498,7 @@ internal extension ContentView {
                 if !explicit && StargateService.isTransientConnectionOffline(error) {
                     stargatePhase = .idleCanSummon(mode: AppDefaults.stargateMode())
                     updateRecordingWindowSize()
-                    if !isCardHovered {
+                    if !isCardHovered && !isDictatorInputOpen {
                         let hold = max(3.0, TranscriptPresentation.duration(for: rawSnapshot))
                         dismissDuration = hold
                         remainingDismissDuration = hold
@@ -442,7 +507,7 @@ internal extension ContentView {
                     return
                 }
 
-                _ = store.recordFlightLog(
+                let failureLogID = store.recordFlightLog(
                     StargateFlightLogEntry(
                         id: UUID(),
                         dictationContextID: currentContextID,
@@ -463,9 +528,10 @@ internal extension ContentView {
                         errorMessage: error.localizedDescription
                     )
                 )
+                stargateRequestInspection?.logID = failureLogID
                 stargatePhase = .failed(message: "Stargate unavailable (\(error.localizedDescription))")
                 updateRecordingWindowSize()
-                if !isCardHovered {
+                if !isCardHovered && !isDictatorInputOpen {
                     let hold: TimeInterval = 3.5
                     dismissDuration = hold
                     remainingDismissDuration = hold

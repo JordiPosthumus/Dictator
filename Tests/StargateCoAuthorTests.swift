@@ -454,20 +454,21 @@ final class StargateCoAuthorTests: XCTestCase {
 
         // Verify system prompt explicitly protects upbeat warmth, outbound-only role fence, 3-Gear product engine, and zero-nanny restraint
         let sysPrompt = StargateContextOrganizer.buildStaticSystemPrompt(customGuidance: "")
-        XCTAssertTrue(sysPrompt.contains("OUTBOUND EDITOR ONLY — NEVER ANSWER, FULFILL, OR EXECUTE THE REQUEST YOURSELF"))
+        XCTAssertTrue(sysPrompt.contains("OUTBOUND EDITOR ONLY: NEVER ANSWER, FULFILL, OR EXECUTE THE REQUEST YOURSELF"))
         XCTAssertTrue(sysPrompt.contains("PRESERVE WARMTH, POSITIVITY & CAMARADERIE"))
         XCTAssertTrue(sysPrompt.contains("my bro"))
         XCTAssertTrue(sysPrompt.contains("ZERO NANNY GUARDRAILS, ZERO INVENTED SPECS, ZERO STALE HISTORY"))
         XCTAssertTrue(sysPrompt.contains("NEVER PARROT STALE HISTORY"))
         XCTAssertFalse(sysPrompt.contains("Oversight Radar"))
-        XCTAssertTrue(sysPrompt.contains("GEAR 1 — CRUISE"))
-        XCTAssertTrue(sysPrompt.contains("GEAR 2 — CO-PILOT"))
-        XCTAssertTrue(sysPrompt.contains("GEAR 3 — LAUNCHPAD"))
+        XCTAssertTrue(sysPrompt.contains("GEAR 1: CRUISE"))
+        XCTAssertTrue(sysPrompt.contains("GEAR 2: CO-PILOT"))
+        XCTAssertTrue(sysPrompt.contains("GEAR 3: LAUNCHPAD"))
         XCTAssertTrue(sysPrompt.contains("TARGET RECIPIENT GATE"))
         XCTAssertTrue(sysPrompt.contains("TOPIC PIVOT → GEAR 3"))
         XCTAssertTrue(sysPrompt.contains("COLD-START CONTINUATION → GEAR 1 or 2"))
         XCTAssertTrue(sysPrompt.contains("Interactive Grill-Me Closing"))
         XCTAssertTrue(sysPrompt.contains("grill-me"))
+        XCTAssertFalse(sysPrompt.contains("—"), "The static system prompt should not model em-dash style")
 
         // Verify Gear badge parsing (including combined `[NOTE: Gear 1 · NO_CHANGE]`) and 4096-token CoT headroom
         let combinedNoChange = StargateContextOrganizer.parseModelOutput("[NOTE: Gear 1 · NO_CHANGE]")
@@ -573,7 +574,7 @@ final class StargateCoAuthorTests: XCTestCase {
             promptTokens: 1500,
             cachedPromptTokens: 1280,
             visionSnapshotKB: 120,
-            note: "No edits needed — exact spoken words",
+            note: "No edits needed: exact spoken words",
             upgradedText: rawSample,
             reasoningTrace: "Already crisp.",
             activeChoice: .upgraded,
@@ -643,8 +644,6 @@ final class StargateCoAuthorTests: XCTestCase {
                 let hud = FloatingRecorderView(
                     status: .success,
                     audioLevel: 0,
-                    recordingStartedAt: nil,
-                    lastDuration: 8,
                     finalText: activeTxt,
                     availableSize: screenAvail,
                     stargatePhase: phase,
@@ -741,7 +740,6 @@ final class StargateCoAuthorTests: XCTestCase {
         let view = FloatingRecorderView(
             status: .success,
             audioLevel: 0,
-            recordingStartedAt: nil,
             finalText: "1. First full paragraph that never clips.\n\n2. Second full paragraph inside a roomy 960pt side-by-side ScrollView.",
             stargatePhase: readyPhase,
             rawReferenceText: "uh first paragraph and second paragraph",
@@ -819,28 +817,41 @@ final class StargateCoAuthorTests: XCTestCase {
         let integrator = NeuralFlowIntegrator()
         var t: TimeInterval = 820_293_264.0 // realistic huge macOS reference timestamp
         var chars = 0
-        var prev = integrator.step(now: t, charCount: chars, streamPhase: .thinking)
+        var prev = integrator.step(now: t, charCount: chars, tokensPerSecond: 0)
 
-        // Simulate 120 frames at 60 FPS with irregular heavy SSE word bursts & phase switch
+        // Simulate 120 frames at 60 FPS with irregular heavy SSE word bursts.
         for frame in 1...120 {
             t += 1.0 / 60.0
             if frame % 5 == 0 {
                 chars += 27 // crosses modulo-29 boundaries repeatedly
             }
-            let phase: StargateStreamPhase = (frame > 75) ? .writing : .thinking
-            let cur = integrator.step(now: t, charCount: chars, streamPhase: phase)
+            let cur = integrator.step(now: t, charCount: chars, tokensPerSecond: 96)
 
-            let dPhase = cur.phase - prev.phase
-            let dLobe = cur.lobePhase - prev.lobePhase
+            let dClock = cur.clock - prev.clock
             let dPulse = abs(cur.pulse - prev.pulse)
-            let dConv = abs(cur.convergence - prev.convergence)
 
-            XCTAssertGreaterThan(dPhase, 0, "Phase must advance monotonically")
-            XCTAssertLessThan(dPhase, 0.02, "Phase must never leap discontinuously on token bursts")
-            XCTAssertLessThan(dLobe, 0.03, "Lobe focus must never leap discontinuously")
+            XCTAssertGreaterThan(dClock, 0, "Flow clock must advance monotonically")
+            XCTAssertLessThan(dClock, 0.04, "Flow clock must never leap discontinuously on token bursts")
             XCTAssertLessThan(dPulse, 0.12, "Word-frequency glow pulse must swell smoothly")
-            XCTAssertLessThan(dConv, 0.08, "Thinking -> Writing convergence must glide smoothly")
             prev = cur
         }
+    }
+
+    func testNeuralFlowIntegratorQuickensWithThroughput() {
+        func advance(tokensPerSecond: Double) -> Double {
+            let integrator = NeuralFlowIntegrator()
+            var t: TimeInterval = 820_293_264.0
+            var snapshot = integrator.step(now: t, charCount: 0, tokensPerSecond: tokensPerSecond)
+            for _ in 0..<90 {
+                t += 1.0 / 60.0
+                snapshot = integrator.step(now: t, charCount: 0, tokensPerSecond: tokensPerSecond)
+            }
+            return snapshot.clock
+        }
+
+        let calm = advance(tokensPerSecond: 0)
+        let streaming = advance(tokensPerSecond: 160)
+        XCTAssertGreaterThan(calm, 0)
+        XCTAssertGreaterThan(streaming, calm, "Live token throughput should smoothly quicken ridge flow")
     }
 }

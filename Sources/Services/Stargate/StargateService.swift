@@ -373,7 +373,7 @@ internal struct StargateService: Sendable {
                         respondedModel: respondedModel,
                         nodeHeader: nodeHeader,
                         note: parsed.note,
-                        partialUpgradedText: parsed.upgradedText,
+                        partialUpgradedText: StargateOutputPunctuation.sanitizing(parsed.upgradedText),
                         reasoningTrace: rawReasoning,
                         tokensPerSecond: tokPerSec
                     )
@@ -397,7 +397,7 @@ internal struct StargateService: Sendable {
             respondedModel: respondedModel,
             nodeHeader: nodeHeader,
             note: parsed.note.isEmpty ? "Co-authored upgrade" : parsed.note,
-            upgradedText: parsed.upgradedText,
+            upgradedText: StargateOutputPunctuation.sanitizing(parsed.upgradedText, isFinal: true),
             isNoChange: parsed.isNoChange,
             reasoningTrace: rawReasoning.trimmingCharacters(in: .whitespacesAndNewlines),
             latencySeconds: elapsed,
@@ -485,7 +485,7 @@ internal struct StargateService: Sendable {
             respondedModel: responded,
             nodeHeader: nodeHeader,
             note: parsed.note.isEmpty ? "Co-authored upgrade" : parsed.note,
-            upgradedText: parsed.upgradedText,
+            upgradedText: StargateOutputPunctuation.sanitizing(parsed.upgradedText, isFinal: true),
             isNoChange: parsed.isNoChange,
             reasoningTrace: reasoning,
             latencySeconds: latencySeconds,
