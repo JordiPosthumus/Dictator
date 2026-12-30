@@ -842,15 +842,15 @@ internal struct FloatingRecorderView: View {
                                 Text(partialText)
                                     .font(.system(size: 13, weight: .regular))
                                     .lineSpacing(3.5)
-                                    .foregroundStyle(.white.opacity(0.30))
-                                    .blur(radius: 0.7)
+                                    .foregroundStyle(.white.opacity(0.50))
+                                    .blur(radius: 0.25)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             } else if !reasoningTrace.isEmpty {
                                 Text(reasoningTrace)
                                     .font(.system(size: 10.5, design: .monospaced))
                                     .lineSpacing(2.5)
-                                    .foregroundStyle(.white.opacity(0.22))
-                                    .blur(radius: 0.9)
+                                    .foregroundStyle(.white.opacity(0.42))
+                                    .blur(radius: 0.30)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             } else {
                                 Color.clear.frame(height: 80)
@@ -872,7 +872,8 @@ internal struct FloatingRecorderView: View {
                 )
                 .allowsHitTesting(false)
             }
-            .frame(minHeight: 112, maxHeight: maxHeight)
+            .frame(minHeight: 124, maxHeight: maxHeight)
+            .clipped()
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(
@@ -1805,47 +1806,47 @@ private struct HoveringCrunchingBrainOverlay: View {
             let ripplePhase = reduceMotion ? 0.4 : (t * 0.72).truncatingRemainder(dividingBy: 1.0)
 
             ZStack {
-                // Soft vignette halo separating the hovering brain from the faint background tokens
+                // Larger soft vignette halo masking more of the center text behind the prominent brain
                 Circle()
                     .fill(
                         RadialGradient(
                             colors: [
-                                Color(red: 0.015, green: 0.045, blue: 0.072).opacity(0.86),
-                                Color(red: 0.015, green: 0.045, blue: 0.072).opacity(0.45),
+                                Color(red: 0.015, green: 0.045, blue: 0.072).opacity(0.92),
+                                Color(red: 0.015, green: 0.045, blue: 0.072).opacity(0.62),
                                 .clear
                             ],
                             center: .center,
-                            startRadius: 16,
-                            endRadius: 72
+                            startRadius: 30,
+                            endRadius: 112
                         )
                     )
-                    .frame(width: 144, height: 144)
+                    .frame(width: 224, height: 224)
 
                 // Expanding neural pulse ring
                 Circle()
                     .stroke(
                         LinearGradient(colors: [cyan, emerald], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .opacity((1.0 - ripplePhase) * 0.55),
-                        lineWidth: 1.4
+                            .opacity((1.0 - ripplePhase) * 0.58),
+                        lineWidth: 1.6
                     )
-                    .frame(width: 44 + ripplePhase * 54, height: 44 + ripplePhase * 54)
+                    .frame(width: 72 + ripplePhase * 86, height: 72 + ripplePhase * 86)
 
                 // Glowing inner aura
                 Circle()
                     .fill(
                         RadialGradient(
-                            colors: [cyan.opacity(0.28 + 0.10 * breath), emerald.opacity(0.10), .clear],
+                            colors: [cyan.opacity(0.30 + 0.10 * breath), emerald.opacity(0.12), .clear],
                             center: .center,
-                            startRadius: 4,
-                            endRadius: 42
+                            startRadius: 6,
+                            endRadius: 68
                         )
                     )
-                    .frame(width: 84, height: 84)
+                    .frame(width: 136, height: 136)
                     .scaleEffect(scale)
 
-                // Growing & shrinking Brain glyph
+                // Prominent growing & shrinking Brain glyph
                 Image(systemName: "brain")
-                    .font(.system(size: 34, weight: .medium))
+                    .font(.system(size: 58, weight: .medium))
                     .foregroundStyle(
                         LinearGradient(
                             colors: [cyan, emerald],
@@ -1853,7 +1854,7 @@ private struct HoveringCrunchingBrainOverlay: View {
                             endPoint: .bottomTrailing
                         )
                     )
-                    .shadow(color: cyan.opacity(0.65), radius: 10 + 4 * breath)
+                    .shadow(color: cyan.opacity(0.72), radius: 12 + 5 * breath)
                     .scaleEffect(scale)
             }
         }

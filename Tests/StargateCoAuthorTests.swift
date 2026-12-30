@@ -452,8 +452,9 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertNil(coord.handleSecondaryCommandTransition(isDown: true, now: 200.65))
         XCTAssertEqual(coord.handleSecondaryCommandTransition(isDown: false, now: 200.82), .doubleTapConfirmed)
 
-        // Verify system prompt explicitly protects upbeat warmth, 3-Gear product engine, and zero-nanny restraint
+        // Verify system prompt explicitly protects upbeat warmth, outbound-only role fence, 3-Gear product engine, and zero-nanny restraint
         let sysPrompt = StargateContextOrganizer.buildStaticSystemPrompt(customGuidance: "")
+        XCTAssertTrue(sysPrompt.contains("OUTBOUND EDITOR ONLY — NEVER ANSWER, FULFILL, OR EXECUTE THE REQUEST YOURSELF"))
         XCTAssertTrue(sysPrompt.contains("PRESERVE WARMTH, POSITIVITY & CAMARADERIE"))
         XCTAssertTrue(sysPrompt.contains("my bro"))
         XCTAssertTrue(sysPrompt.contains("ZERO NANNY GUARDRAILS, ZERO INVENTED SPECS, ZERO STALE HISTORY"))
