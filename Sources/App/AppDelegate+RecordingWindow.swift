@@ -114,8 +114,6 @@ internal extension AppDelegate {
         Task { @MainActor in
             let screen = NSScreen.main ?? NSScreen.screens.first
             let avail = screen?.visibleFrame.size ?? CGSize(width: 1512, height: 982)
-            let environment = ProcessInfo.processInfo.environment
-            let proofSettleMilliseconds = Int(environment["DICTATOR_PROOF_SETTLE_MS"] ?? "") ?? 280
 
             let rawThinkingSample = "Hey bro, why is the local benchmark failing on csm 1000000000? Also let's clean up that old checkpoint folder once the run finishes."
             let modestUpgraded = "Hey bro, why is the local benchmark failing on CSM 1B (`503 no_healthy_workers`)? Also, once the run finishes, let's clean up that old checkpoint folder."
@@ -132,46 +130,6 @@ internal extension AppDelegate {
 
             Before writing piles of code, grill me 1–2 short questions at a time on the open design forks.
             """
-
-            let proofTarget = DictationTarget(
-                appName: "Antigravity",
-                bundleIdentifier: "com.antigravity.copilot",
-                windowTitle: "Gear 2 Co-Pilot"
-            )
-            let proofSnapshot: ActiveWindowSnapshot? = {
-                guard let path = environment["DICTATOR_PROOF_WINDOW_JPEG"],
-                      let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
-                      let rep = NSBitmapImageRep(data: data) else { return nil }
-                return ActiveWindowSnapshot(
-                    jpegData: data,
-                    width: rep.pixelsWide,
-                    height: rep.pixelsHigh,
-                    windowTitle: "Gear 2 Co-Pilot"
-                )
-            }()
-            let proofPayload = StargateContextOrganizer.buildPrompt(
-                newDictation: rawThinkingSample,
-                activeTarget: proofTarget,
-                recentHistory: [],
-                dictionaryTerms: ["CSM 1B", "no_healthy_workers"],
-                invocationMode: .ambientAuto,
-                wasExplicitlySummoned: false,
-                memoryEnabled: true,
-                allowCrossAppMemory: false,
-                hasVisionSnapshot: proofSnapshot != nil,
-                customGuidance: "",
-                windowMinutes: 45
-            )
-            var proofInspection = StargateRequestInspection(
-                requestedModel: "deepseek-v4.1-flash",
-                modeLabel: "Auto",
-                targetBreadcrumb: proofPayload.targetBreadcrumb,
-                systemPrompt: proofPayload.systemPrompt,
-                userPrompt: proofPayload.userPrompt,
-                windowSnapshot: proofSnapshot,
-                visionSwitchOn: true
-            )
-            proofInspection.logID = UUID()
 
             let cases: [(String, String, String, StargateHUDPhase)] = [
                 (
@@ -276,7 +234,6 @@ internal extension AppDelegate {
                     availableSize: avail,
                     stargatePhase: phase,
                     rawReferenceText: rawRef,
-                    stargateInspection: proofInspection,
                     visionEnabled: true,
                     visionPermissionGranted: true,
                     memoryEnabled: true,
@@ -298,9 +255,7 @@ internal extension AppDelegate {
                     display: true
                 )
                 host.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .milliseconds(proofSettleMilliseconds))
-                host.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .milliseconds(60))
+                try? await Task.sleep(for: .milliseconds(280))
 
                 let outURL = outDir.appendingPathComponent(fname)
                 try? FileManager.default.removeItem(at: outURL)
@@ -312,42 +267,6 @@ internal extension AppDelegate {
                 }
                 if FileManager.default.fileExists(atPath: outURL.path) {
                     capturedFiles.append(fname)
-                }
-            }
-
-            if environment["DICTATOR_PROOF_INSPECTOR"] == "1" {
-                for (startsOnScreenshot, fname) in [(false, "ui-5-dictator-input-prompt.png"), (true, "ui-6-dictator-input-screenshot.png")] {
-                    let inspector = DictatorInputInspectorView(
-                        inspection: proofInspection,
-                        onOpenFlightLog: {},
-                        onClose: {},
-                        startsOnScreenshot: startsOnScreenshot
-                    )
-                    let inspectorHost = NSHostingView(rootView: inspector)
-                    let inspectorSize = CGSize(width: 680, height: 590)
-                    inspectorHost.frame = CGRect(origin: .zero, size: inspectorSize)
-                    inspectorHost.wantsLayer = true
-                    proofWindow.contentView = inspectorHost
-                    proofWindow.setFrame(
-                        NSRect(origin: CGPoint(x: -12000, y: -12000), size: inspectorSize),
-                        display: true
-                    )
-                    inspectorHost.layoutSubtreeIfNeeded()
-                    try? await Task.sleep(for: .milliseconds(350))
-                    inspectorHost.layoutSubtreeIfNeeded()
-                    try? await Task.sleep(for: .milliseconds(60))
-
-                    let outURL = outDir.appendingPathComponent(fname)
-                    try? FileManager.default.removeItem(at: outURL)
-                    if let rep = inspectorHost.bitmapImageRepForCachingDisplay(in: inspectorHost.bounds) {
-                        inspectorHost.cacheDisplay(in: inspectorHost.bounds, to: rep)
-                        if let png = rep.representation(using: .png, properties: [:]) {
-                            try? png.write(to: outURL)
-                        }
-                    }
-                    if FileManager.default.fileExists(atPath: outURL.path) {
-                        capturedFiles.append(fname)
-                    }
                 }
             }
 

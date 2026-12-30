@@ -15,18 +15,6 @@ internal struct DictatorInputInspectorView: View {
     @State private var showSystemPrompt = false
     @State private var copiedLabel: String?
 
-    init(
-        inspection: StargateRequestInspection,
-        onOpenFlightLog: (() -> Void)? = nil,
-        onClose: @escaping () -> Void,
-        startsOnScreenshot: Bool = false
-    ) {
-        self.inspection = inspection
-        self.onOpenFlightLog = onOpenFlightLog
-        self.onClose = onClose
-        _tab = State(initialValue: startsOnScreenshot ? .screenshot : .prompt)
-    }
-
     private enum InspectorTab: String, CaseIterable, Identifiable {
         case prompt = "Prompt & Context"
         case screenshot = "Screenshot"

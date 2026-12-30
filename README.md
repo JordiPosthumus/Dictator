@@ -46,15 +46,15 @@ Dictator was designed first and foremost to pair **100% local on-device speech**
 
 1. **Hold Right `⌘` and Talk:** Words stream live while the HAL 9000 ruby optical iris pulses with your real 3-band voice spectrum.
 2. **Release Right `⌘` (Zero Wait):** Your **Raw** transcript is copied to your clipboard the instant you let go. Want raw text with zero delay? Hit **`⌘V`** immediately — Dictator pastes and vanishes in `110 ms`, cancelling any unneeded LLM work.
-3. **Hovering Brain → Side-by-Side Choice + Spiciness Thermometer:** While your model reasons, a calm pulsing neural brain hovers inside the right card (locking window height so fast thinking tokens never jerk your screen). The instant it finishes, **Raw** and **✦ Processed** sit side by side inside a consistent `1080 pt` dual-card cockpit with a vertical **Spiciness Thermometer** dead-center between them — **Emerald Green (`NO EDITS`)**, **Calm Sky-Blue (`MODEST`)**, or **Red (`🔥 SPICY`)** — so you know in `0.1 s` whether it made minor polish or a major expansion worth reading before you hit **`⌘V`**.
+3. **Ridge-Routed Brain → Side-by-Side Choice + Spiciness Thermometer:** While your model reasons, a calm neural brain flows along continuous ridges traced from the glyph's fold structure inside the right card (locking window height so fast thinking tokens never jerk your screen). The full-height eye cockpit centers the optical iris between the panel top and the `VISION · MEMORY · AUTO` switches. The instant it finishes, **Raw** and **✦ Processed** sit side by side inside a consistent `1080 pt` dual-card cockpit with a vertical **Spiciness Thermometer** dead-center between them — **Emerald Green (`NO EDITS`)**, **Calm Sky-Blue (`MODEST`)**, or **Red (`🔥 SPICY`)** — so you know in `0.1 s` whether it made minor polish or a major expansion worth reading before you hit **`⌘V`**.
 4. **Double-Tap `⌘⌘` Anytime to Swap:** Want Raw after all — or want to flip back to Processed? Double-tap Command (**`[⌘][⌘] Swap`**) as many times as you like to toggle the glowing armed card, then hit **`⌘V`** to paste and auto-hide.
 5. **Fix Once, Remember Forever (`✎` → `+ Remember`):** Click `✎` on either card to tweak a proper noun inline; Dictator spots the correction and offers a 1-click **`+ Remember`** dictionary rule so both local speech post-processing and your LLM co-pilot nail the spelling from then on.
 
 ### Dictator in Action
 
-**1. Instant Raw Clipboard + Visual Intelligence Cortex Thinking (`118 tok/s`)** — Your raw words are armed for `⌘V` the millisecond you release Right `⌘`, while a translucent neural cortex and readable thought stream crunch away beside it:
+**1. Instant Raw Clipboard + Ridge-Routed Visual Intelligence Thinking (`118 tok/s`)** — Your raw words are armed for `⌘V` the millisecond you release Right `⌘`, while a ridge-routed neural brain and readable thought stream crunch away beside it:
 <p align="center">
-  <img src="assets/ui-1-thinking-cortex.png" alt="Dictator Thinking — Raw Armed on Left, Visual Intelligence Neural Cortex on Right" width="100%" />
+  <img src="assets/ui-1-thinking-cortex.png" alt="Dictator Thinking — Raw Armed on Left, Ridge-Routed Neural Brain on Right" width="100%" />
 </p>
 
 **2. Calm Sky-Blue `MODEST` Polish (Gear 2 Co-Pilot)** — Grounds misheard technical shorthand from your active window (`csm 1000000000` → `CSM 1B`) while keeping your upbeat voice intact:
@@ -70,6 +70,15 @@ Dictator was designed first and foremost to pair **100% local on-device speech**
 **4. Emerald Green `NO EDITS` (Gear 1 Cruise)** — When your spoken sentence is already crisp, Dictator keeps the exact same dual-card frame with an unmistakable Green `CLEAN / NO EDITS` thermometer:
 <p align="center">
   <img src="assets/ui-2-green-no-edits.png" alt="Dictator No Edits — Emerald Green Clean Thermometer" width="100%" />
+</p>
+
+### Dictator Input: See Exactly What Was Sent
+
+A quiet **Dictator Input** button sits at the top of the HUD while Stargate works and takes the place of the old metadata-row prompt link once a result is ready. Open it to inspect the exact model, mode, target, workspace and transcript prompt, collapsible static system prompt, and the captured window screenshot on its own tab. Copy buttons pull either prompt, and completed runs link straight to their Flight Log entry. Screenshot bytes come from the same in-memory JPEG passed to Stargate and are never written to disk. While the viewer is open, the HUD holds its auto-dismiss timer.
+
+<p align="center">
+  <img src="assets/ui-5-dictator-input-prompt.png" alt="Dictator Input — Prompt and Context tab showing the exact user and workspace payload" width="49%" />
+  <img src="assets/ui-6-dictator-input-screenshot.png" alt="Dictator Input — Screenshot tab showing the focused-window JPEG" width="49%" />
 </p>
 
 ---
@@ -140,6 +149,7 @@ Open **Dictator Dashboard → Stargate Brain → Tuning**:
 
 - **Zero Cloud Audio:** Microphone audio is processed in-memory by `mlx-swift` Metal and never uploaded anywhere.
 - **Deterministic Pre-Flight `SecretScrubber`:** Redacts API keys (`sk-...`, `ghp_...`, `github_pat_...`, AWS `AKIA...`, Slack `xox...`), Bearer tokens, `password=` assignments, and PEM private keys *before* any prompt, KV cache block, or Flight Log entry is assembled.
+- **In-Memory Prompt Inspector:** **Dictator Input** is read-only and reflects the current run only. The window JPEG stays in RAM for that run and is never persisted to preferences or Flight Logs.
 - **Transport Guard:** Loopback (`127.0.0.1`, `localhost`) and private LAN (`192.168.*`, `10.*`, `100.*`, `172.16–31.*`, `.local`) allow local HTTP; all public remote hosts enforce **HTTPS**.
 - **Spotlight-Excluded `0600` Local Storage:** Local state lives under `~/Library/Application Support/Dictator.noindex/` (`0700` directory, `0600` files) and honors a 1-click **Purge Log & Context** button.
 
@@ -155,6 +165,6 @@ xcodebuild -scheme Dictator -destination 'platform=macOS,arch=arm64' test
 
 ## Credits & License
 
-**Dictator** is an independent evolution built upon the open-source [AudioWhisper](https://github.com/mazdak/AudioWhisper) foundation created by [mazdak](https://github.com/mazdak) and contributors, paired with Apple’s [mlx-swift](https://github.com/ml-explore/mlx-swift), [HotKey](https://github.com/soffes/HotKey), and NVIDIA’s Parakeet speech architecture. See [CREDITS.md](CREDITS.md) for full model and library attributions.
+**Dictator** is an independent evolution built upon the open-source [AudioWhisper](https://github.com/mazdak/AudioWhisper) foundation created by [mazdak](https://github.com/mazdak) and contributors, paired with Apple’s [mlx-swift](https://github.com/ml-explore/mlx-swift), [HotKey](https://github.com/soffes/HotKey), NVIDIA’s Parakeet speech architecture, and the Apple SF Symbols `brain` glyph. See [CREDITS.md](CREDITS.md) for full model and library attributions.
 
 Released under the [MIT License](LICENSE).
