@@ -1795,10 +1795,87 @@ internal struct HAL9000OpticalEye: View {
     }
 }
 
+/// Continuous C¹-smooth time & word-frequency integrator for `HoveringCrunchingBrainOverlay`
+/// so SSE token bursts smoothly swell glow & velocity without ever causing phase jumps or dot leaps.
+internal final class NeuralFlowIntegrator {
+    struct Snapshot {
+        let phase: Double
+        let lobePhase: Double
+        let pulse: Double
+        let convergence: CGFloat
+    }
+
+    private var lastTime: TimeInterval?
+    private var lastCharCount: Int = 0
+    private var integratedPhase: Double = 0
+    private var integratedLobePhase: Double = 0
+    private var targetPulse: Double = 0.16
+    private var smoothedPulse: Double = 0.16
+    private var smoothedSpeed: Double = 0.34
+    private var smoothedConvergence: CGFloat = 1.0
+
+    func step(now: TimeInterval, charCount: Int, streamPhase: StargateStreamPhase) -> Snapshot {
+        if charCount < lastCharCount {
+            lastCharCount = charCount
+        }
+        let deltaChars = max(0, charCount - lastCharCount)
+        lastCharCount = charCount
+        if deltaChars > 0 {
+            targetPulse = min(1.0, targetPulse + Double(min(deltaChars, 22)) * 0.042)
+        }
+
+        guard let prev = lastTime else {
+            lastTime = now
+            return Snapshot(
+                phase: integratedPhase,
+                lobePhase: integratedLobePhase,
+                pulse: smoothedPulse,
+                convergence: smoothedConvergence
+            )
+        }
+
+        let rawDt = now - prev
+        guard rawDt > 0.0002 else {
+            return Snapshot(
+                phase: integratedPhase,
+                lobePhase: integratedLobePhase,
+                pulse: smoothedPulse,
+                convergence: smoothedConvergence
+            )
+        }
+
+        lastTime = now
+        let dt = min(0.05, rawDt)
+
+        // Smoothly decay raw word energy and second-order low-pass filter into `smoothedPulse`
+        targetPulse = max(0.10, targetPulse * exp(-dt * 2.9))
+        smoothedPulse += (targetPulse - smoothedPulse) * (1.0 - exp(-dt * 7.5))
+
+        // Smoothly modulate glide velocity (calm 0.28 at rest -> 0.56 during rapid token flow)
+        let desiredSpeed = 0.28 + 0.28 * smoothedPulse
+        smoothedSpeed += (desiredSpeed - smoothedSpeed) * (1.0 - exp(-dt * 4.5))
+
+        // Integrate phase over dt (never `now * variableSpeed`, which teleports!)
+        integratedPhase += dt * smoothedSpeed
+        integratedLobePhase += dt * (0.52 + 0.26 * smoothedPulse)
+
+        // Smoothly converge focus lobes when transitioning from `.thinking` to `.writing`
+        let targetConv: CGFloat = (streamPhase == .writing) ? 0.48 : 1.0
+        smoothedConvergence += (targetConv - smoothedConvergence) * CGFloat(1.0 - exp(-dt * 4.0))
+
+        return Snapshot(
+            phase: integratedPhase,
+            lobePhase: integratedLobePhase,
+            pulse: smoothedPulse,
+            convergence: smoothedConvergence
+        )
+    }
+}
+
 /// Translucent, darker, box-bounded "Visual Intelligence" Neural Cortex overlay:
 /// scales dynamically to cover the thinking box without ever crossing its boundaries,
-/// illuminating individual cortical regions in a travelling Lissajous wave and firing subtle
-/// synaptic impulses across hemispheres in response to live token flow.
+/// illuminating individual cortical regions in a travelling Lissajous wave and gliding silky-smooth
+/// synaptic impulses across hemispheres whose glow & pace swell continuously with word frequency.
 private struct HoveringCrunchingBrainOverlay: View {
     let streamPhase: StargateStreamPhase
     let tokenCount: Int
@@ -1806,6 +1883,8 @@ private struct HoveringCrunchingBrainOverlay: View {
     let cyan: Color
     let emerald: Color
     let reduceMotion: Bool
+
+    @State private var flowIntegrator = NeuralFlowIntegrator()
 
     // 12 normalized cortical nodes across Left & Right hemispheres (strictly within [-0.35, 0.35])
     private static let corticalNodes: [(CGFloat, CGFloat)] = [
@@ -1838,17 +1917,18 @@ private struct HoveringCrunchingBrainOverlay: View {
 
             TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let speedBoost = min(1.35, max(0.0, tokensPerSecond / 90.0))
-                let phaseT = t * (0.95 + 0.45 * speedBoost) + Double(tokenCount % 29) * 0.04
-                // Very subtle organic breathing (±2.5%) so the large brain stays 100% inside the card
-                let subtleScale = reduceMotion ? 1.0 : (1.0 + 0.025 * sin(t * 1.65))
-                let convergence: CGFloat = (streamPhase == .writing) ? 0.45 : 1.0
+                let snap = flowIntegrator.step(now: t, charCount: tokenCount, streamPhase: streamPhase)
+                // Very subtle organic breathing (±2.2%) so the large brain stays 100% inside the card
+                let subtleScale = reduceMotion ? 1.0 : (1.0 + 0.022 * sin(t * 1.45))
+                let convergence = snap.convergence
+                let lobeT = snap.lobePhase
+                let pulse = snap.pulse
 
-                // Lissajous dual-focus cortical thoughts drifting across hemispheres
-                let focusAX = reduceMotion ? 0.0 : CGFloat(sin(phaseT * 1.30)) * rx * 0.62 * convergence
-                let focusAY = reduceMotion ? 0.0 : CGFloat(sin(phaseT * 2.05)) * ry * 0.56 * convergence
-                let focusBX = reduceMotion ? 0.0 : CGFloat(-cos(phaseT * 0.95)) * rx * 0.58 * convergence
-                let focusBY = reduceMotion ? 0.0 : CGFloat(sin(phaseT * 1.55 + 1.1)) * ry * 0.52 * convergence
+                // Lissajous dual-focus cortical thoughts drifting smoothly across hemispheres
+                let focusAX = reduceMotion ? 0.0 : CGFloat(sin(lobeT * 1.25)) * rx * 0.60 * convergence
+                let focusAY = reduceMotion ? 0.0 : CGFloat(sin(lobeT * 1.95)) * ry * 0.54 * convergence
+                let focusBX = reduceMotion ? 0.0 : CGFloat(-cos(lobeT * 0.92)) * rx * 0.56 * convergence
+                let focusBY = reduceMotion ? 0.0 : CGFloat(sin(lobeT * 1.48 + 1.1)) * ry * 0.50 * convergence
 
                 ZStack {
                     // 1. Soft translucent dark-glass veil across the interior so the brain covers the text gently without blinding brightness
@@ -1873,8 +1953,8 @@ private struct HoveringCrunchingBrainOverlay: View {
                         .foregroundStyle(
                             LinearGradient(
                                 colors: [
-                                    deepSlateTeal.opacity(0.30),
-                                    mutedBioEmerald.opacity(0.24)
+                                    deepSlateTeal.opacity(0.28 + 0.06 * pulse),
+                                    mutedBioEmerald.opacity(0.22 + 0.05 * pulse)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -1888,9 +1968,9 @@ private struct HoveringCrunchingBrainOverlay: View {
                         .foregroundStyle(
                             LinearGradient(
                                 colors: [
-                                    mutedSapphire.opacity(0.46),
-                                    cyan.opacity(0.38),
-                                    mutedBioEmerald.opacity(0.42)
+                                    mutedSapphire.opacity(0.40 + 0.12 * pulse),
+                                    cyan.opacity(0.32 + 0.12 * pulse),
+                                    mutedBioEmerald.opacity(0.36 + 0.10 * pulse)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -1925,7 +2005,7 @@ private struct HoveringCrunchingBrainOverlay: View {
                         )
                         .scaleEffect(subtleScale)
 
-                    // 4. Delicate Synaptic Constellation & Travelling Neural Impulses strictly inside the hemispheres
+                    // 4. Silky-smooth Synaptic Constellation & Continuous Neural Impulses strictly inside the hemispheres
                     Canvas { context, size in
                         let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
                         let pts: [CGPoint] = Self.corticalNodes.map { nx, ny in
@@ -1950,53 +2030,62 @@ private struct HoveringCrunchingBrainOverlay: View {
                             path.addQuadCurve(to: p2, control: mid)
                             context.stroke(
                                 path,
-                                with: .color(mutedSapphire.opacity(0.14)),
+                                with: .color(mutedSapphire.opacity(0.13 + 0.04 * pulse)),
                                 lineWidth: 0.85
                             )
 
-                            // 7 staggered travelling synaptic packets gliding from lobe to lobe
-                            if !reduceMotion && idx % 2 == 0 {
-                                let rawProg = (phaseT * (0.62 + Double(idx % 5) * 0.11) + Double(idx) * 0.23)
+                            // 6 staggered, continuously integrated synaptic packets gliding smoothly with soft fade-in/out envelopes
+                            if !reduceMotion && idx % 3 != 1 {
+                                let rate = 0.78 + Double(idx % 4) * 0.09
+                                let rawProg = (snap.phase * rate + Double(idx) * 0.19)
                                     .truncatingRemainder(dividingBy: 1.0)
-                                let u = CGFloat(rawProg < 0 ? rawProg + 1.0 : rawProg)
+                                let linU = CGFloat(rawProg < 0 ? rawProg + 1.0 : rawProg)
+                                // Gentle ease-in-out glide + sine fade envelope so endpoints never pop!
+                                let smoothU = linU * linU * (3.0 - 2.0 * linU)
+                                let u = 0.45 * linU + 0.55 * smoothU
+                                let envelope = sin(.pi * Double(linU))
+
                                 let oneMinusU = 1.0 - u
                                 let sx = oneMinusU * oneMinusU * p0.x + 2 * oneMinusU * u * mid.x + u * u * p2.x
                                 let sy = oneMinusU * oneMinusU * p0.y + 2 * oneMinusU * u * mid.y + u * u * p2.y
 
-                                if u < 0.22 {
-                                    nodeActivation[edge.0] = max(nodeActivation[edge.0], (0.22 - u) / 0.22)
-                                } else if u > 0.78 {
-                                    nodeActivation[edge.1] = max(nodeActivation[edge.1], (u - 0.78) / 0.22)
+                                if linU < 0.24 {
+                                    nodeActivation[edge.0] = max(nodeActivation[edge.0], (0.24 - linU) / 0.24 * CGFloat(0.6 + 0.4 * pulse))
+                                } else if linU > 0.76 {
+                                    nodeActivation[edge.1] = max(nodeActivation[edge.1], (linU - 0.76) / 0.24 * CGFloat(0.6 + 0.4 * pulse))
                                 }
 
-                                let sparkRect = CGRect(x: sx - 2.2, y: sy - 2.2, width: 4.4, height: 4.4)
-                                let haloRect = CGRect(x: sx - 5.5, y: sy - 5.5, width: 11.0, height: 11.0)
+                                let coreR = CGFloat(1.7 + 0.75 * pulse)
+                                let haloR = coreR * 2.5
+                                let sparkAlpha = envelope * (0.28 + 0.22 * pulse)
+                                let haloAlpha = envelope * (0.09 + 0.10 * pulse)
+
                                 context.fill(
-                                    Path(ellipseIn: haloRect),
-                                    with: .color(cyan.opacity(0.14))
+                                    Path(ellipseIn: CGRect(x: sx - haloR, y: sy - haloR, width: haloR * 2, height: haloR * 2)),
+                                    with: .color(cyan.opacity(haloAlpha))
                                 )
                                 context.fill(
-                                    Path(ellipseIn: sparkRect),
-                                    with: .color(cyan.opacity(0.42))
+                                    Path(ellipseIn: CGRect(x: sx - coreR, y: sy - coreR, width: coreR * 2, height: coreR * 2)),
+                                    with: .color(cyan.opacity(sparkAlpha))
                                 )
                             }
                         }
 
-                        // Cortical synapse nodes (gently brighten when a thought impulse arrives)
+                        // Cortical synapse nodes (gently breathe when a thought packet departs or arrives)
                         for (i, pt) in pts.enumerated() {
                             let act = nodeActivation[i]
-                            let r: CGFloat = 1.8 + act * 1.6
+                            let r: CGFloat = 1.7 + act * 1.4
                             let nodeRect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
                             if act > 0.05 {
-                                let glowR = r + 4.0
+                                let glowR = r + 3.8
                                 context.fill(
                                     Path(ellipseIn: CGRect(x: pt.x - glowR, y: pt.y - glowR, width: glowR * 2, height: glowR * 2)),
-                                    with: .color(emerald.opacity(0.16 * Double(act)))
+                                    with: .color(emerald.opacity(0.15 * Double(act)))
                                 )
                             }
                             context.fill(
                                 Path(ellipseIn: nodeRect),
-                                with: .color(mutedSapphire.opacity(0.24 + 0.28 * Double(act)))
+                                with: .color(mutedSapphire.opacity(0.22 + 0.24 * Double(act)))
                             )
                         }
                     }

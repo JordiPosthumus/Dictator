@@ -814,4 +814,33 @@ final class StargateCoAuthorTests: XCTestCase {
         store.removeDictationContext(id: freshID)
         XCTAssertTrue(store.contextHistory.isEmpty)
     }
+
+    func testNeuralFlowIntegratorContinuityUnderTokenBursts() {
+        let integrator = NeuralFlowIntegrator()
+        var t: TimeInterval = 820_293_264.0 // realistic huge macOS reference timestamp
+        var chars = 0
+        var prev = integrator.step(now: t, charCount: chars, streamPhase: .thinking)
+
+        // Simulate 120 frames at 60 FPS with irregular heavy SSE word bursts & phase switch
+        for frame in 1...120 {
+            t += 1.0 / 60.0
+            if frame % 5 == 0 {
+                chars += 27 // crosses modulo-29 boundaries repeatedly
+            }
+            let phase: StargateStreamPhase = (frame > 75) ? .writing : .thinking
+            let cur = integrator.step(now: t, charCount: chars, streamPhase: phase)
+
+            let dPhase = cur.phase - prev.phase
+            let dLobe = cur.lobePhase - prev.lobePhase
+            let dPulse = abs(cur.pulse - prev.pulse)
+            let dConv = abs(cur.convergence - prev.convergence)
+
+            XCTAssertGreaterThan(dPhase, 0, "Phase must advance monotonically")
+            XCTAssertLessThan(dPhase, 0.02, "Phase must never leap discontinuously on token bursts")
+            XCTAssertLessThan(dLobe, 0.03, "Lobe focus must never leap discontinuously")
+            XCTAssertLessThan(dPulse, 0.12, "Word-frequency glow pulse must swell smoothly")
+            XCTAssertLessThan(dConv, 0.08, "Thinking -> Writing convergence must glide smoothly")
+            prev = cur
+        }
+    }
 }
