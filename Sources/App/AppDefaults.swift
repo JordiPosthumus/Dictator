@@ -33,6 +33,7 @@ internal enum AppDefaults {
         static let stargateSelectedModel = "stargateSelectedModel"
         static let stargateIncludeFieldDraft = "stargateIncludeFieldDraft"
         static let stargateWindowMinutes = "stargateWindowMinutes"
+        static let stargateHistoryTurns = "stargateHistoryTurns"
         static let stargateAmbientMinWords = "stargateAmbientMinWords"
         static let stargateCustomGuidance = "stargateCustomGuidance"
     }
@@ -43,6 +44,12 @@ internal enum AppDefaults {
     internal static let defaultStargateBaseURL = "http://127.0.0.1:30000/v1"
     internal static let rotateHeavyModelsID = "__rotate_heavy__"
     internal static let defaultStargateModel = "deepseek-v4.1-flash"
+    internal static let defaultStargateWindowMinutes = 45
+    internal static let defaultStargateHistoryTurns = 12
+    internal static let stargateWindowMinuteOptions = [15, 30, 45, 90, 180, 360]
+    internal static let stargateHistoryTurnOptions = [12, 20, 30, 40]
+    internal static let stargateHistoryMinimumWordBudget = 1_200
+    internal static let stargateHistoryWordsPerTurn = 100
 
     internal static func streamingEnabled(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: Keys.transcriptionStreaming) as? Bool ?? true
@@ -66,6 +73,22 @@ internal enum AppDefaults {
 
     internal static func stargateCrossAppMemory(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: Keys.stargateCrossAppMemory) as? Bool ?? false
+    }
+
+    internal static func stargateWindowMinutes(in defaults: UserDefaults = .standard) -> Int {
+        let value = defaults.object(forKey: Keys.stargateWindowMinutes) as? Int ?? defaultStargateWindowMinutes
+        return stargateWindowMinuteOptions.contains(value) ? value : defaultStargateWindowMinutes
+    }
+
+    internal static func stargateHistoryTurns(in defaults: UserDefaults = .standard) -> Int {
+        let value = defaults.object(forKey: Keys.stargateHistoryTurns) as? Int ?? defaultStargateHistoryTurns
+        return stargateHistoryTurnOptions.contains(value) ? value : defaultStargateHistoryTurns
+    }
+
+    /// Raising the turn limit also widens the history word ceiling, so extra turns are not
+    /// silently dropped by the default 1,200-word guard.
+    internal static func stargateHistoryWordBudget(forTurns turns: Int) -> Int {
+        max(stargateHistoryMinimumWordBudget, turns * stargateHistoryWordsPerTurn)
     }
 
     internal static func stargateMode(in defaults: UserDefaults = .standard) -> StargateInvocationMode {
@@ -104,7 +127,8 @@ internal enum AppDefaults {
             Keys.stargateBaseURL: defaultStargateBaseURL,
             Keys.stargateSelectedModel: defaultStargateModel,
             Keys.stargateIncludeFieldDraft: true,
-            Keys.stargateWindowMinutes: 45,
+            Keys.stargateWindowMinutes: defaultStargateWindowMinutes,
+            Keys.stargateHistoryTurns: defaultStargateHistoryTurns,
             Keys.stargateAmbientMinWords: 5,
             Keys.stargateCustomGuidance: ""
         ])

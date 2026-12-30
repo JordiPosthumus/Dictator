@@ -207,7 +207,7 @@ internal final class StargateStore: ObservableObject {
     }
 
     func pruneExpiredContext(now: Date = Date()) {
-        let configuredMinutes = defaults.object(forKey: AppDefaults.Keys.stargateWindowMinutes) as? Int ?? 45
+        let configuredMinutes = AppDefaults.stargateWindowMinutes(in: defaults)
         let retentionSeconds = TimeInterval(max(configuredMinutes, 90) * 60)
         let cutoff = now.addingTimeInterval(-retentionSeconds)
         contextHistory.removeAll { $0.timestamp < cutoff }

@@ -13,7 +13,8 @@ internal struct DashboardStargateView: View {
     @AppStorage(AppDefaults.Keys.stargateBaseURL) private var baseURL = AppDefaults.defaultStargateBaseURL
     @AppStorage(AppDefaults.Keys.stargateSelectedModel) private var selectedModel = AppDefaults.defaultStargateModel
     @AppStorage(AppDefaults.Keys.stargateIncludeFieldDraft) private var includeFieldDraft = true
-    @AppStorage(AppDefaults.Keys.stargateWindowMinutes) private var windowMinutes = 45
+    @AppStorage(AppDefaults.Keys.stargateWindowMinutes) private var windowMinutes = AppDefaults.defaultStargateWindowMinutes
+    @AppStorage(AppDefaults.Keys.stargateHistoryTurns) private var historyTurns = AppDefaults.defaultStargateHistoryTurns
     @AppStorage(AppDefaults.Keys.stargateAmbientMinWords) private var ambientMinWords = 5
     @AppStorage(AppDefaults.Keys.stargateCustomGuidance) private var customGuidance = ""
 
@@ -532,11 +533,20 @@ internal struct DashboardStargateView: View {
                     .foregroundStyle(.secondary)
 
                 Picker("Workspace Memory Window:", selection: $windowMinutes) {
-                    Text("15 minutes").tag(15)
-                    Text("30 minutes").tag(30)
-                    Text("45 minutes (Recommended)").tag(45)
-                    Text("90 minutes").tag(90)
+                    ForEach(AppDefaults.stargateWindowMinuteOptions, id: \.self) { minutes in
+                        Text(memoryWindowLabel(minutes)).tag(minutes)
+                    }
                 }
+
+                Picker("Workspace History Turns:", selection: $historyTurns) {
+                    ForEach(AppDefaults.stargateHistoryTurnOptions, id: \.self) { turns in
+                        Text(historyTurnsLabel(turns)).tag(turns)
+                    }
+                }
+
+                Text("Defaults: 45 minutes and 12 turns. Higher values send more prior context to your model; the history word budget rises with the turn limit.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
 
                 Picker("Auto-Refine Minimum Length:", selection: $ambientMinWords) {
                     Text("3+ words").tag(3)
@@ -567,7 +577,8 @@ internal struct DashboardStargateView: View {
             HStack {
                 Button("Reset Defaults") {
                     baseURL = AppDefaults.defaultStargateBaseURL
-                    windowMinutes = 45
+                    windowMinutes = AppDefaults.defaultStargateWindowMinutes
+                    historyTurns = AppDefaults.defaultStargateHistoryTurns
                     ambientMinWords = 5
                     crossAppMemory = false
                     includeFieldDraft = true
@@ -592,6 +603,19 @@ internal struct DashboardStargateView: View {
         .onAppear {
             hasKeychainKey = StargateKeychain.hasStoredAPIKey()
         }
+    }
+
+    private func memoryWindowLabel(_ minutes: Int) -> String {
+        if minutes == AppDefaults.defaultStargateWindowMinutes { return "\(minutes) minutes (Recommended)" }
+        if minutes == 180 { return "3 hours" }
+        if minutes == 360 { return "6 hours" }
+        return "\(minutes) minutes"
+    }
+
+    private func historyTurnsLabel(_ turns: Int) -> String {
+        if turns == AppDefaults.defaultStargateHistoryTurns { return "\(turns) turns (Default)" }
+        if turns == AppDefaults.stargateHistoryTurnOptions.last { return "\(turns) turns (Max)" }
+        return "\(turns) turns"
     }
 }
 

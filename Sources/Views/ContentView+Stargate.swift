@@ -235,7 +235,8 @@ internal extension ContentView {
         let requestedModel = store.nextModelToRequest()
         let baseURL = UserDefaults.standard.string(forKey: AppDefaults.Keys.stargateBaseURL)
             ?? AppDefaults.defaultStargateBaseURL
-        let windowMinutes = UserDefaults.standard.object(forKey: AppDefaults.Keys.stargateWindowMinutes) as? Int ?? 45
+        let windowMinutes = AppDefaults.stargateWindowMinutes()
+        let historyTurns = AppDefaults.stargateHistoryTurns()
         let customGuidance = UserDefaults.standard.string(forKey: AppDefaults.Keys.stargateCustomGuidance) ?? ""
         let memoryEnabled = AppDefaults.stargateMemoryEnabled()
         let allowCrossAppMemory = AppDefaults.stargateCrossAppMemory()
@@ -317,7 +318,9 @@ internal extension ContentView {
                 allowCrossAppMemory: allowCrossAppMemory,
                 hasVisionSnapshot: windowImage != nil,
                 customGuidance: customGuidance,
-                windowMinutes: windowMinutes
+                windowMinutes: windowMinutes,
+                maxHistoryItems: historyTurns,
+                maxTotalHistoryWords: AppDefaults.stargateHistoryWordBudget(forTurns: historyTurns)
             )
             let snapKB = windowImage?.sizeKB
             stargateRequestInspection = StargateRequestInspection(
