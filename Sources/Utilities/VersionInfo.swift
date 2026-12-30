@@ -1,7 +1,7 @@
 import Foundation
 
 struct VersionInfo {
-    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.3"
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.4"
     static let gitHash = Bundle.main.object(forInfoDictionaryKey: "DictatorGitRevision") as? String ?? "dev-build"
     static let buildDate = Bundle.main.object(forInfoDictionaryKey: "DictatorBuildDate") as? String ?? ""
     

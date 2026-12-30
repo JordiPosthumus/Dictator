@@ -864,15 +864,19 @@ internal struct FloatingRecorderView: View {
                     }
                 }
 
-                // Hovering growing-and-shrinking Brain centerpiece that vanishes the instant Processed text is ready!
+                // Hovering Visual-Intelligence Brain field covering the card interior while staying strictly inside its bounds!
                 HoveringCrunchingBrainOverlay(
+                    streamPhase: streamPhase,
+                    tokenCount: partialText.count + reasoningTrace.count,
+                    tokensPerSecond: tokensPerSecond,
                     cyan: stargateCyan,
                     emerald: emerald,
                     reduceMotion: reduceMotion
                 )
                 .allowsHitTesting(false)
             }
-            .frame(minHeight: 124, maxHeight: maxHeight)
+            .frame(minHeight: 132, maxHeight: maxHeight)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .clipped()
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -1791,73 +1795,218 @@ internal struct HAL9000OpticalEye: View {
     }
 }
 
-/// Calm, organic growing-and-shrinking Brain hologram hovering over the veiled thinking stream,
-/// disappearing automatically the instant the final Processed text lands.
+/// Translucent, darker, box-bounded "Visual Intelligence" Neural Cortex overlay:
+/// scales dynamically to cover the thinking box without ever crossing its boundaries,
+/// illuminating individual cortical regions in a travelling Lissajous wave and firing subtle
+/// synaptic impulses across hemispheres in response to live token flow.
 private struct HoveringCrunchingBrainOverlay: View {
+    let streamPhase: StargateStreamPhase
+    let tokenCount: Int
+    let tokensPerSecond: Double
     let cyan: Color
     let emerald: Color
     let reduceMotion: Bool
 
+    // 12 normalized cortical nodes across Left & Right hemispheres (strictly within [-0.35, 0.35])
+    private static let corticalNodes: [(CGFloat, CGFloat)] = [
+        (-0.33, -0.10), (-0.22, -0.25), (-0.13, -0.06), (-0.31, 0.14), (-0.18, 0.24), (-0.07, 0.09),
+        ( 0.33, -0.10), ( 0.22, -0.25), ( 0.13, -0.06), ( 0.31, 0.14), ( 0.18, 0.24), ( 0.07, 0.09)
+    ]
+
+    // Intra-hemisphere & corpus-callosum synaptic pathways
+    private static let axonEdges: [(Int, Int)] = [
+        (0, 1), (1, 2), (0, 2), (0, 3), (3, 4), (4, 5), (2, 5),
+        (6, 7), (7, 8), (6, 8), (6, 9), (9, 10), (10, 11), (8, 11),
+        (2, 8), (5, 11), (1, 7)
+    ]
+
+    private let deepSlateTeal = Color(red: 0.10, green: 0.37, blue: 0.50)
+    private let mutedSapphire = Color(red: 0.15, green: 0.52, blue: 0.68)
+    private let mutedBioEmerald = Color(red: 0.11, green: 0.48, blue: 0.42)
+    private let smokyBackdrop = Color(red: 0.014, green: 0.036, blue: 0.058)
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
-            let t = timeline.date.timeIntervalSinceReferenceDate
-            let breath = reduceMotion ? 0.0 : sin(t * 3.4)
-            let scale = 1.0 + 0.14 * breath
-            let ripplePhase = reduceMotion ? 0.4 : (t * 0.72).truncatingRemainder(dividingBy: 1.0)
+        GeometryReader { geo in
+            let w = max(80, geo.size.width)
+            let h = max(80, geo.size.height)
+            // Size brain up to fill most of the box while keeping a strict interior margin so nothing ever clips or escapes
+            let maxBrainH = max(56, h - 22)
+            let maxBrainW = max(68, (w - 32) / 1.18)
+            let brainSize = min(192, min(maxBrainH * 0.88, maxBrainW))
+            let rx = brainSize * 0.53
+            let ry = brainSize * 0.43
 
-            ZStack {
-                // Larger soft vignette halo masking more of the center text behind the prominent brain
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [
-                                Color(red: 0.015, green: 0.045, blue: 0.072).opacity(0.92),
-                                Color(red: 0.015, green: 0.045, blue: 0.072).opacity(0.62),
-                                .clear
-                            ],
-                            center: .center,
-                            startRadius: 30,
-                            endRadius: 112
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
+                let t = timeline.date.timeIntervalSinceReferenceDate
+                let speedBoost = min(1.35, max(0.0, tokensPerSecond / 90.0))
+                let phaseT = t * (0.95 + 0.45 * speedBoost) + Double(tokenCount % 29) * 0.04
+                // Very subtle organic breathing (±2.5%) so the large brain stays 100% inside the card
+                let subtleScale = reduceMotion ? 1.0 : (1.0 + 0.025 * sin(t * 1.65))
+                let convergence: CGFloat = (streamPhase == .writing) ? 0.45 : 1.0
+
+                // Lissajous dual-focus cortical thoughts drifting across hemispheres
+                let focusAX = reduceMotion ? 0.0 : CGFloat(sin(phaseT * 1.30)) * rx * 0.62 * convergence
+                let focusAY = reduceMotion ? 0.0 : CGFloat(sin(phaseT * 2.05)) * ry * 0.56 * convergence
+                let focusBX = reduceMotion ? 0.0 : CGFloat(-cos(phaseT * 0.95)) * rx * 0.58 * convergence
+                let focusBY = reduceMotion ? 0.0 : CGFloat(sin(phaseT * 1.55 + 1.1)) * ry * 0.52 * convergence
+
+                ZStack {
+                    // 1. Soft translucent dark-glass veil across the interior so the brain covers the text gently without blinding brightness
+                    Ellipse()
+                        .fill(
+                            RadialGradient(
+                                colors: [
+                                    smokyBackdrop.opacity(0.62),
+                                    smokyBackdrop.opacity(0.36),
+                                    .clear
+                                ],
+                                center: .center,
+                                startRadius: min(w, h) * 0.10,
+                                endRadius: max(w, h) * 0.52
+                            )
                         )
-                    )
-                    .frame(width: 224, height: 224)
+                        .frame(width: min(w - 6, rx * 2.45), height: min(h - 6, ry * 2.45))
 
-                // Expanding neural pulse ring
-                Circle()
-                    .stroke(
-                        LinearGradient(colors: [cyan, emerald], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            .opacity((1.0 - ripplePhase) * 0.58),
-                        lineWidth: 1.6
-                    )
-                    .frame(width: 72 + ripplePhase * 86, height: 72 + ripplePhase * 86)
-
-                // Glowing inner aura
-                Circle()
-                    .fill(
-                        RadialGradient(
-                            colors: [cyan.opacity(0.30 + 0.10 * breath), emerald.opacity(0.12), .clear],
-                            center: .center,
-                            startRadius: 6,
-                            endRadius: 68
+                    // 2. Base darker, translucent Brain silhouette (thoughts shimmer faintly right through it)
+                    Image(systemName: "brain")
+                        .font(.system(size: brainSize, weight: .regular))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [
+                                    deepSlateTeal.opacity(0.30),
+                                    mutedBioEmerald.opacity(0.24)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
-                    .frame(width: 136, height: 136)
-                    .scaleEffect(scale)
+                        .scaleEffect(subtleScale)
 
-                // Prominent growing & shrinking Brain glyph
-                Image(systemName: "brain")
-                    .font(.system(size: 58, weight: .medium))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [cyan, emerald],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
+                    // 3. Regional Cortical Illumination — masked strictly INSIDE the brain folds so individual lobes light up as it thinks!
+                    Image(systemName: "brain")
+                        .font(.system(size: brainSize, weight: .regular))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [
+                                    mutedSapphire.opacity(0.46),
+                                    cyan.opacity(0.38),
+                                    mutedBioEmerald.opacity(0.42)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                    )
-                    .shadow(color: cyan.opacity(0.72), radius: 12 + 5 * breath)
-                    .scaleEffect(scale)
+                        .mask(
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        RadialGradient(
+                                            colors: [.white, .white.opacity(0.35), .clear],
+                                            center: .center,
+                                            startRadius: 4,
+                                            endRadius: brainSize * 0.42
+                                        )
+                                    )
+                                    .frame(width: brainSize * 0.84, height: brainSize * 0.84)
+                                    .offset(x: focusAX, y: focusAY)
+
+                                Circle()
+                                    .fill(
+                                        RadialGradient(
+                                            colors: [.white.opacity(0.85), .white.opacity(0.25), .clear],
+                                            center: .center,
+                                            startRadius: 4,
+                                            endRadius: brainSize * 0.36
+                                        )
+                                    )
+                                    .frame(width: brainSize * 0.72, height: brainSize * 0.72)
+                                    .offset(x: focusBX, y: focusBY)
+                            }
+                        )
+                        .scaleEffect(subtleScale)
+
+                    // 4. Delicate Synaptic Constellation & Travelling Neural Impulses strictly inside the hemispheres
+                    Canvas { context, size in
+                        let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+                        let pts: [CGPoint] = Self.corticalNodes.map { nx, ny in
+                            CGPoint(
+                                x: center.x + nx * brainSize * 1.12 * subtleScale,
+                                y: center.y + ny * brainSize * 0.92 * subtleScale
+                            )
+                        }
+
+                        var nodeActivation = Array(repeating: CGFloat(0.0), count: pts.count)
+
+                        // Subtle curved axon filaments
+                        for (idx, edge) in Self.axonEdges.enumerated() {
+                            let p0 = pts[edge.0]
+                            let p2 = pts[edge.1]
+                            let mid = CGPoint(
+                                x: (p0.x + p2.x) * 0.5 + CGFloat((idx % 2 == 0) ? 1 : -1) * 5.0,
+                                y: (p0.y + p2.y) * 0.5 - 4.0
+                            )
+                            var path = Path()
+                            path.move(to: p0)
+                            path.addQuadCurve(to: p2, control: mid)
+                            context.stroke(
+                                path,
+                                with: .color(mutedSapphire.opacity(0.14)),
+                                lineWidth: 0.85
+                            )
+
+                            // 7 staggered travelling synaptic packets gliding from lobe to lobe
+                            if !reduceMotion && idx % 2 == 0 {
+                                let rawProg = (phaseT * (0.62 + Double(idx % 5) * 0.11) + Double(idx) * 0.23)
+                                    .truncatingRemainder(dividingBy: 1.0)
+                                let u = CGFloat(rawProg < 0 ? rawProg + 1.0 : rawProg)
+                                let oneMinusU = 1.0 - u
+                                let sx = oneMinusU * oneMinusU * p0.x + 2 * oneMinusU * u * mid.x + u * u * p2.x
+                                let sy = oneMinusU * oneMinusU * p0.y + 2 * oneMinusU * u * mid.y + u * u * p2.y
+
+                                if u < 0.22 {
+                                    nodeActivation[edge.0] = max(nodeActivation[edge.0], (0.22 - u) / 0.22)
+                                } else if u > 0.78 {
+                                    nodeActivation[edge.1] = max(nodeActivation[edge.1], (u - 0.78) / 0.22)
+                                }
+
+                                let sparkRect = CGRect(x: sx - 2.2, y: sy - 2.2, width: 4.4, height: 4.4)
+                                let haloRect = CGRect(x: sx - 5.5, y: sy - 5.5, width: 11.0, height: 11.0)
+                                context.fill(
+                                    Path(ellipseIn: haloRect),
+                                    with: .color(cyan.opacity(0.14))
+                                )
+                                context.fill(
+                                    Path(ellipseIn: sparkRect),
+                                    with: .color(cyan.opacity(0.42))
+                                )
+                            }
+                        }
+
+                        // Cortical synapse nodes (gently brighten when a thought impulse arrives)
+                        for (i, pt) in pts.enumerated() {
+                            let act = nodeActivation[i]
+                            let r: CGFloat = 1.8 + act * 1.6
+                            let nodeRect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
+                            if act > 0.05 {
+                                let glowR = r + 4.0
+                                context.fill(
+                                    Path(ellipseIn: CGRect(x: pt.x - glowR, y: pt.y - glowR, width: glowR * 2, height: glowR * 2)),
+                                    with: .color(emerald.opacity(0.16 * Double(act)))
+                                )
+                            }
+                            context.fill(
+                                Path(ellipseIn: nodeRect),
+                                with: .color(mutedSapphire.opacity(0.24 + 0.28 * Double(act)))
+                            )
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+                .frame(width: w, height: h)
+                .clipped()
             }
         }
+        .clipped()
     }
 }
 
