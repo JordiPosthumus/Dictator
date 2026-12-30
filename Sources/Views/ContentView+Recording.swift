@@ -17,7 +17,6 @@ internal extension ContentView {
         editableTranscript = ""
         isEditingTranscript = false
         lastSavedRecordID = nil
-        lastCompletedDuration = nil
         lastDictionaryHitCount = 0
         dictionarySuggestion = nil
         dictionarySavedBanner = nil
@@ -66,7 +65,6 @@ internal extension ContentView {
         editableTranscript = ""
         isEditingTranscript = false
         lastSavedRecordID = nil
-        lastCompletedDuration = duration
         lastDictionaryHitCount = 0
         dictionarySuggestion = nil
         dictionarySavedBanner = nil
@@ -184,6 +182,16 @@ internal extension ContentView {
 
     func scheduleAutoDismiss(after duration: TimeInterval, requestID: UUID?, gradualDecaySeconds: TimeInterval = 0) {
         completionTask?.cancel()
+        completionTask = nil
+        // A hover exit or option swap can request a fresh timer while the read-only Dictator Input
+        // popover is open. Keep the HUD alive; closing the popover reschedules the normal hold.
+        guard !isDictatorInputOpen else {
+            dismissStartedAt = nil
+            if let window = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }) {
+                window.alphaValue = 1.0
+            }
+            return
+        }
         dismissStartedAt = Date()
         if let window = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }) {
             window.alphaValue = 1.0
@@ -200,7 +208,7 @@ internal extension ContentView {
                     let stepInterval = decay / Double(steps)
                     for step in 1...steps {
                         try await Task.sleep(for: .seconds(stepInterval))
-                        guard activeTranscriptionID == requestID, !audioRecorder.isRecording, !isProcessing, !isEditingTranscript else { return }
+                        guard activeTranscriptionID == requestID, !audioRecorder.isRecording, !isProcessing, !isEditingTranscript, !isDictatorInputOpen else { return }
                         if let window = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }) {
                             let progress = Double(step) / Double(steps)
                             window.alphaValue = CGFloat(max(0.04, 1.0 - progress * 0.96))
@@ -210,7 +218,7 @@ internal extension ContentView {
             } catch {
                 return
             }
-            guard activeTranscriptionID == requestID, !audioRecorder.isRecording, !isProcessing, !isEditingTranscript else { return }
+            guard activeTranscriptionID == requestID, !audioRecorder.isRecording, !isProcessing, !isEditingTranscript, !isDictatorInputOpen else { return }
             resetStargateSessionState()
             hideRecordingWindow()
             showSuccess = false
@@ -383,7 +391,6 @@ internal extension ContentView {
         editableTranscript = ""
         isEditingTranscript = false
         lastSavedRecordID = nil
-        lastCompletedDuration = nil
         lastDictionaryHitCount = 0
         dictionarySuggestion = nil
         dictionarySavedBanner = nil

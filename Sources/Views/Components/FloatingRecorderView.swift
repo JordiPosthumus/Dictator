@@ -1,5 +1,25 @@
 import SwiftUI
 
+private struct CoAuthorWorkspaceFrameKey: PreferenceKey {
+    static var defaultValue: CGRect = .zero
+
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let next = nextValue()
+        if !next.isEmpty { value = next }
+    }
+}
+
+private struct CoAuthorWorkspaceFrameReader: View {
+    var body: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: CoAuthorWorkspaceFrameKey.self,
+                value: proxy.frame(in: .named(CoAuthorLayoutMetrics.rowCoordinateSpace))
+            )
+        }
+    }
+}
+
 /// Retrofuturistic HAL-9000-inspired Dictator HUD:
 /// - Live 60-FPS HAL 9000 optical camera lens reacting to 3-band voice physics, camera-shutter blinks on `VISION` snapshots,
 ///   and rotating optical reticle rings driven by live LLM token throughput (`tok/s`).
@@ -9,11 +29,9 @@ import SwiftUI
 internal struct FloatingRecorderView: View {
     let status: AppStatus
     let audioLevel: Float
-    let recordingStartedAt: Date?
     var waveformSamples: [Float] = []
     var meterState: AudioMeterState? = nil
     var modelDisplayName: String = ParakeetModel.v2English.displayName
-    var lastDuration: TimeInterval? = nil
     var dictionaryHitCount: Int = 0
     var stableText = ""
     var draftText = ""
@@ -32,8 +50,9 @@ internal struct FloatingRecorderView: View {
     var availableSize = TranscriptPresentation.defaultAvailableSize
     var stargatePhase: StargateHUDPhase? = nil
     var rawReferenceText: String? = nil
+    var stargateInspection: StargateRequestInspection? = nil
 
-    // Cockpit switches & telemetry
+    // Cockpit switches & visual state
     var visionEnabled = true
     var visionPermissionGranted = true
     var visionMutedForTarget = false
@@ -58,6 +77,7 @@ internal struct FloatingRecorderView: View {
     var onSelectStargateChoice: ((StargateActiveChoice) -> Void)? = nil
     var onCancelStargate: (() -> Void)? = nil
     var onInspectStargatePrompt: ((UUID?) -> Void)? = nil
+    var onDictatorInputVisibilityChanged: ((Bool) -> Void)? = nil
     var onToggleVision: (() -> Void)? = nil
     var onToggleMemory: (() -> Void)? = nil
     var onToggleAutoMode: (() -> Void)? = nil
@@ -70,8 +90,9 @@ internal struct FloatingRecorderView: View {
     @State private var completionGlow = false
     @State private var copiedFeedback = false
     @State private var cachedLayout = TranscriptPresentation.layout(text: "", live: true)
-    @State private var transcriptWordCount = 0
     @State private var liveTranscript = ""
+    @State private var coAuthorWorkspaceFrame: CGRect = .zero
+    @State private var showingDictatorInput = false
 
     // Cool sapphire-blue & emerald glass HUD chassis (keeping ruby strictly inside the HAL 9000 eye)
     private let chassisTop = Color(red: 0.036, green: 0.088, blue: 0.138)
@@ -99,6 +120,44 @@ internal struct FloatingRecorderView: View {
     private var sideWidth: CGFloat { StargateHUDLayoutHelper.sideColumnWidth }
     private var rightColumnWidth: CGFloat { max(220, size.width - sideWidth - 60) }
     private var hasLiveWords: Bool { !liveTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var coAuthorReasoningExpanded: Bool {
+        guard case .ready(_, _, _, _, _, _, _, _, _, let reasoningTrace, _, _) = stargatePhase else {
+            return false
+        }
+        return isReasoningExpanded && !reasoningTrace.isEmpty
+    }
+
+    private var coAuthorCardHeight: CGFloat {
+        max(160, size.height - (coAuthorReasoningExpanded ? 296 : 154))
+    }
+
+    /// Top inset of the Co-Author cards within the main row, including the Thought Process bar
+    /// and its optional expanded trace. `nil` when the body is not showing Co-Author cards.
+    private var coAuthorCardTopInset: CGFloat? {
+        guard isComplete, !isEditing, let stargatePhase,
+              shouldRenderDedicatedCoAuthorView(stargatePhase) else { return nil }
+        return CoAuthorLayoutMetrics.cardTopInset(reasoningExpanded: coAuthorReasoningExpanded)
+    }
+
+    /// Visible rounded-card bounds in the main row's coordinate space, measured from the
+    /// Co-Author workspace so the panel follows the actual cards in every layout state.
+    private var coAuthorCardVisualRect: CGRect? {
+        guard let coAuthorCardTopInset else { return nil }
+        if let rect = CoAuthorLayoutMetrics.visualCardRect(
+            workspaceFrame: coAuthorWorkspaceFrame,
+            reasoningExpanded: coAuthorReasoningExpanded
+        ) {
+            return rect
+        }
+        // Before the first preference report, approximate the card header height.
+        return CGRect(
+            x: 0,
+            y: coAuthorCardTopInset + CoAuthorLayoutMetrics.cardOuterPadding,
+            width: rightColumnWidth,
+            height: coAuthorCardHeight + 35
+        )
+    }
 
     private var currentEditSpiciness: StargateEditSpiciness? {
         guard isComplete else { return nil }
@@ -138,36 +197,16 @@ internal struct FloatingRecorderView: View {
                 .padding(.top, 13)
 
             HStack(alignment: .top, spacing: 18) {
-                HAL9000CockpitPanel(
-                    meterState: meterState,
-                    fallbackLevels: fallbackLevels,
-                    active: recording,
-                    processing: processing,
-                    complete: isComplete,
-                    editing: isEditing,
-                    stargateRunning: stargateRunning,
-                    stargateUpgraded: stargateUpgradedActive,
-                    editSpiciness: currentEditSpiciness,
-                    tokensPerSecond: stargatePhase?.liveTokensPerSecond ?? 0,
-                    shutterCounter: visionShutterCounter,
-                    recordingStartedAt: recordingStartedAt,
-                    lastDuration: lastDuration,
-                    wordCount: transcriptWordCount,
-                    visionEnabled: visionEnabled,
-                    visionPermissionGranted: visionPermissionGranted,
-                    visionMuted: visionMutedForTarget,
-                    memoryEnabled: memoryEnabled,
-                    autoModeEnabled: autoModeEnabled,
-                    onToggleVision: onToggleVision,
-                    onToggleMemory: onToggleMemory,
-                    onToggleAutoMode: onToggleAutoMode
-                )
-                .frame(width: sideWidth)
+                cockpitPanelColumn
 
                 transcriptBody
                     .frame(width: rightColumnWidth, alignment: .topLeading)
             }
             .frame(maxHeight: .infinity, alignment: .top)
+            .coordinateSpace(name: CoAuthorLayoutMetrics.rowCoordinateSpace)
+            .onPreferenceChange(CoAuthorWorkspaceFrameKey.self) { frame in
+                coAuthorWorkspaceFrame = frame
+            }
             .padding(.horizontal, 20)
             .padding(.top, 11)
 
@@ -207,6 +246,40 @@ internal struct FloatingRecorderView: View {
             refreshLayout()
             if finalText != nil { animateCompletion(true) }
             if isEditing { editorFocused = true }
+        }
+    }
+
+    // MARK: - Cockpit Panel
+
+    @ViewBuilder
+    private var cockpitPanelColumn: some View {
+        let panel = HAL9000CockpitPanel(
+            meterState: meterState,
+            fallbackLevels: fallbackLevels,
+            active: recording,
+            processing: processing,
+            complete: isComplete,
+            stargateRunning: stargateRunning,
+            stargateUpgraded: stargateUpgradedActive,
+            tokensPerSecond: stargatePhase?.liveTokensPerSecond ?? 0,
+            shutterCounter: visionShutterCounter,
+            visionEnabled: visionEnabled,
+            visionPermissionGranted: visionPermissionGranted,
+            visionMuted: visionMutedForTarget,
+            memoryEnabled: memoryEnabled,
+            autoModeEnabled: autoModeEnabled,
+            fillsHeight: coAuthorCardTopInset != nil,
+            onToggleVision: onToggleVision,
+            onToggleMemory: onToggleMemory,
+            onToggleAutoMode: onToggleAutoMode
+        )
+
+        if let cardRect = coAuthorCardVisualRect {
+            panel
+                .frame(width: sideWidth, height: cardRect.height, alignment: .top)
+                .padding(.top, cardRect.minY)
+        } else {
+            panel.frame(width: sideWidth)
         }
     }
 
@@ -513,6 +586,7 @@ internal struct FloatingRecorderView: View {
                 inlineEditor(binding: editableText)
             } else if isComplete, let stargatePhase, shouldRenderDedicatedCoAuthorView(stargatePhase) {
                 coAuthorWorkspaceView(phase: stargatePhase)
+                    .background(CoAuthorWorkspaceFrameReader())
             } else if !layout.text.isEmpty {
                 ScrollView(.vertical, showsIndicators: true) {
                     transcriptText
@@ -549,13 +623,19 @@ internal struct FloatingRecorderView: View {
     @ViewBuilder
     private func coAuthorWorkspaceView(phase: StargateHUDPhase) -> some View {
         let rawTextToShow = (rawReferenceText?.isEmpty == false) ? rawReferenceText! : (finalText ?? "")
-        let cardHeight = max(160, size.height - (isReasoningExpanded ? 296 : 154))
+        let cardHeight = coAuthorCardHeight
 
         switch phase {
         case .running(_, let streamPhase, _, _, let partialText, let reasoningTrace, let tps, _):
-            VStack(alignment: .leading, spacing: 8) {
-                // Silent 22pt breathing reserve matching the `.ready` top bar — zero distracting text above RAW while thinking!
-                Color.clear.frame(height: 22)
+            VStack(alignment: .leading, spacing: CoAuthorLayoutMetrics.sectionSpacing) {
+                // Keep the running bar quiet: only the optional Dictator Input affordance lives here.
+                HStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    if stargateInspection != nil {
+                        dictatorInputButton
+                    }
+                }
+                .frame(height: CoAuthorLayoutMetrics.topBarHeight, alignment: .trailing)
 
                 // True Side-by-Side Split with Center Spiciness Thermometer Column
                 HStack(alignment: .top, spacing: 10) {
@@ -599,9 +679,9 @@ internal struct FloatingRecorderView: View {
             let upgradedText,
             let reasoningTrace,
             let choice,
-            let logID
+            _
         ):
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: CoAuthorLayoutMetrics.sectionSpacing) {
                 let spiciness = currentEditSpiciness ?? .modest
                 let processedAccent = colorForSpiciness(spiciness)
                 let isNoEdits = (spiciness == .noEdits)
@@ -614,11 +694,10 @@ internal struct FloatingRecorderView: View {
                     snapKB: snapKB,
                     note: note,
                     showSwapButton: !isNoEdits,
-                    reasoningTrace: reasoningTrace,
-                    flightLogID: logID
+                    reasoningTrace: reasoningTrace
                 )
 
-                if isReasoningExpanded && !reasoningTrace.isEmpty {
+                if coAuthorReasoningExpanded {
                     ScrollView(.vertical, showsIndicators: true) {
                         Text(reasoningTrace)
                             .font(.system(size: 11.5, design: .monospaced))
@@ -628,7 +707,7 @@ internal struct FloatingRecorderView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(8)
                     }
-                    .frame(height: 126)
+                    .frame(height: CoAuthorLayoutMetrics.reasoningHeight)
                     .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -675,8 +754,8 @@ internal struct FloatingRecorderView: View {
                 .animation(.spring(response: 0.22, dampingFraction: 0.82), value: choice)
             }
 
-        case .noChange(let model, let latency, let logID):
-            VStack(alignment: .leading, spacing: 8) {
+        case .noChange(let model, let latency, _):
+            VStack(alignment: .leading, spacing: CoAuthorLayoutMetrics.sectionSpacing) {
                 thoughtProcessDisclosureBar(
                     model: model,
                     latency: latency,
@@ -684,10 +763,9 @@ internal struct FloatingRecorderView: View {
                     promptTokens: 0,
                     cachedTokens: 0,
                     snapKB: nil,
-                    note: "No edits needed — exact spoken words",
+                    note: "No edits needed: exact spoken words",
                     showSwapButton: false,
-                    reasoningTrace: "",
-                    flightLogID: logID
+                    reasoningTrace: ""
                 )
 
                 HStack(alignment: .top, spacing: 10) {
@@ -802,7 +880,7 @@ internal struct FloatingRecorderView: View {
                 )
         )
         .shadow(color: isArmed ? accent.opacity(0.42) : .clear, radius: isArmed ? 10 : 0, x: 0, y: 0)
-        .padding(3)
+        .padding(CoAuthorLayoutMetrics.cardOuterPadding)
         .contentShape(Rectangle())
         .onTapGesture(perform: onSelect)
     }
@@ -866,7 +944,6 @@ internal struct FloatingRecorderView: View {
 
                 // Hovering Visual-Intelligence Brain field covering the card interior while staying strictly inside its bounds!
                 HoveringCrunchingBrainOverlay(
-                    streamPhase: streamPhase,
                     tokenCount: partialText.count + reasoningTrace.count,
                     tokensPerSecond: tokensPerSecond,
                     cyan: stargateCyan,
@@ -888,7 +965,7 @@ internal struct FloatingRecorderView: View {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(stargateCyan.opacity(0.32), lineWidth: 1.0)
         )
-        .padding(3)
+        .padding(CoAuthorLayoutMetrics.cardOuterPadding)
     }
 
     private func selectChoice(_ target: StargateActiveChoice) {
@@ -945,8 +1022,7 @@ internal struct FloatingRecorderView: View {
         snapKB: Int?,
         note: String,
         showSwapButton: Bool = true,
-        reasoningTrace: String,
-        flightLogID: UUID?
+        reasoningTrace: String
     ) -> some View {
         HStack(spacing: 6) {
             if !reasoningTrace.isEmpty {
@@ -1020,23 +1096,48 @@ internal struct FloatingRecorderView: View {
                 .help("Double-tap Command (⌘⌘) or click to swap between Raw and Processed")
             }
 
-            if let onInspectStargatePrompt {
-                Button {
-                    onInspectStargatePrompt(flightLogID)
-                } label: {
-                    HStack(spacing: 3) {
-                        Text("Prompt")
-                            .font(.system(size: 9.5, weight: .semibold))
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 8, weight: .bold))
-                    }
-                    .foregroundStyle(stargateCyan.opacity(0.92))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2.5)
-                    .background(stargateCyan.opacity(0.10), in: Capsule())
-                    .overlay(Capsule().stroke(stargateCyan.opacity(0.28), lineWidth: 0.65))
+            if stargateInspection != nil {
+                dictatorInputButton
+            }
+        }
+        .frame(height: CoAuthorLayoutMetrics.topBarHeight, alignment: .leading)
+    }
+
+    /// Quiet, in-place entry point to the exact prompt/context/screenshot sent to Stargate.
+    @ViewBuilder
+    private var dictatorInputButton: some View {
+        if let inspection = stargateInspection {
+            Button {
+                showingDictatorInput = true
+                onDictatorInputVisibilityChanged?(true)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "doc.text.magnifyingglass")
+                        .font(.system(size: 8.5, weight: .bold))
+                    Text("Dictator Input")
+                        .font(.system(size: 9.5, weight: .semibold))
                 }
-                .buttonStyle(.plain)
+                .foregroundStyle(stargateCyan.opacity(0.92))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2.5)
+                .background(stargateCyan.opacity(0.10), in: Capsule())
+                .overlay(Capsule().stroke(stargateCyan.opacity(0.28), lineWidth: 0.65))
+            }
+            .buttonStyle(.plain)
+            .help("See the exact prompt, context, and screenshot sent to the LLM")
+            .accessibilityLabel("Dictator Input: see what was sent to the LLM")
+            .popover(isPresented: $showingDictatorInput, arrowEdge: .bottom) {
+                DictatorInputInspectorView(
+                    inspection: inspection,
+                    onOpenFlightLog: inspection.logID == nil ? nil : {
+                        showingDictatorInput = false
+                        onInspectStargatePrompt?(inspection.logID)
+                    },
+                    onClose: { showingDictatorInput = false }
+                )
+                .onDisappear {
+                    onDictatorInputVisibilityChanged?(false)
+                }
             }
         }
     }
@@ -1229,7 +1330,6 @@ internal struct FloatingRecorderView: View {
             isReasoningExpanded: isReasoningExpanded,
             available: availableSize
         )
-        transcriptWordCount = cachedLayout.text.split(whereSeparator: { $0.isWhitespace }).count
     }
 
     private func animateCompletion(_ complete: Bool) {
@@ -1307,97 +1407,37 @@ private struct HAL9000CockpitPanel: View {
     let active: Bool
     let processing: Bool
     let complete: Bool
-    let editing: Bool
     let stargateRunning: Bool
     let stargateUpgraded: Bool
-    var editSpiciness: StargateEditSpiciness? = nil
     let tokensPerSecond: Double
     let shutterCounter: Int
-    let recordingStartedAt: Date?
-    let lastDuration: TimeInterval?
-    let wordCount: Int
     let visionEnabled: Bool
     let visionPermissionGranted: Bool
     let visionMuted: Bool
     let memoryEnabled: Bool
     let autoModeEnabled: Bool
+    let fillsHeight: Bool
     let onToggleVision: (() -> Void)?
     let onToggleMemory: (() -> Void)?
     let onToggleAutoMode: (() -> Void)?
 
-    private let ruby = Color(red: 1.0, green: 0.13, blue: 0.18)
     private let amber = Color(red: 1.0, green: 0.68, blue: 0.24)
     private let emerald = Color(red: 0.24, green: 0.88, blue: 0.56)
     private let electricCyan = Color(red: 0.30, green: 0.92, blue: 1.0)
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                opticalEyeView
-                    .frame(width: 108, height: 108)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    timerBadge
-                    telemetryChip(text: "\(wordCount) W", color: amber, lit: wordCount > 0)
-                    if stargateRunning && tokensPerSecond > 1 {
-                        telemetryChip(text: "\(Int(tokensPerSecond.rounded())) T/S", color: electricCyan, lit: true)
-                    } else if stargateUpgraded, let spice = editSpiciness {
-                        let chipColor: Color = {
-                            switch spice {
-                            case .noEdits: return emerald
-                            case .modest: return electricCyan
-                            case .spicy: return ruby
-                            }
-                        }()
-                        telemetryChip(text: spice.cockpitChipLabel, color: chipColor, lit: true)
-                    } else {
-                        telemetryChip(
-                            text: stargateUpgraded ? "PROCESSED" : complete ? "RAW ⌘V" : active ? "LIVE" : "READY",
-                            color: stargateUpgraded ? electricCyan : emerald,
-                            lit: active || complete
-                        )
-                    }
+        Group {
+            if fillsHeight {
+                fullHeightContent
+            } else {
+                VStack(spacing: 8) {
+                    opticalEyeView
+                        .frame(width: 108, height: 108)
+                    switchesRow
                 }
-            }
-
-            // Three Real Flickable Cockpit Side Switches (VISION honestly reflects Screen Recording permission!)
-            HStack(spacing: 5) {
-                let visionNeedsPerm = visionEnabled && !visionPermissionGranted
-                let visionActuallyActive = visionEnabled && visionPermissionGranted
-                cockpitSwitch(
-                    label: (visionActuallyActive && visionMuted) ? "MUTE" : "VISION",
-                    icon: visionNeedsPerm ? "exclamationmark.triangle.fill" : (visionActuallyActive && visionMuted ? "eye.slash.fill" : "camera.aperture"),
-                    isOn: visionActuallyActive,
-                    warningLit: visionNeedsPerm,
-                    accent: (visionNeedsPerm || visionMuted) ? amber : electricCyan,
-                    helpText: visionNeedsPerm
-                        ? "VISION is off until Screen Recording is allowed — click to open Screen Recording Settings"
-                        : (visionMuted
-                            ? "Vision auto-muted for sensitive/chat window"
-                            : "VISION: Snap active window in RAM for visual context"),
-                    action: onToggleVision
-                )
-
-                cockpitSwitch(
-                    label: "MEMORY",
-                    icon: "brain.head.profile",
-                    isOn: memoryEnabled,
-                    accent: emerald,
-                    helpText: "MEMORY: Include target-grouped recent workspace history & cursor text",
-                    action: onToggleMemory
-                )
-
-                cockpitSwitch(
-                    label: "AUTO",
-                    icon: "bolt.fill",
-                    isOn: autoModeEnabled,
-                    accent: amber,
-                    helpText: "AUTO: Automatically stream Refined option while keeping Raw on clipboard",
-                    action: onToggleAutoMode
-                )
+                .padding(9)
             }
         }
-        .padding(9)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(
@@ -1412,6 +1452,65 @@ private struct HAL9000CockpitPanel: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(electricCyan.opacity(0.16), lineWidth: 0.85)
         )
+    }
+
+    /// Full-height cockpit: the eye is centered in the clear region between the panel's top
+    /// edge and the top of the switch row, so the space above and below the eye is identical.
+    /// The switch row anchors to the panel bottom. The eye shrinks only on a short card.
+    private var fullHeightContent: some View {
+        VStack(spacing: 0) {
+            GeometryReader { geometry in
+                let minimumClearance: CGFloat = 8
+                let eyeSize = min(108, max(64, geometry.size.height - minimumClearance * 2))
+                opticalEyeView
+                    .frame(width: eyeSize, height: eyeSize)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            }
+
+            switchesRow
+                .padding(.horizontal, 9)
+                .padding(.bottom, 9)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // Three Real Flickable Cockpit Side Switches (VISION honestly reflects Screen Recording permission!)
+    private var switchesRow: some View {
+        HStack(spacing: 5) {
+            let visionNeedsPerm = visionEnabled && !visionPermissionGranted
+            let visionActuallyActive = visionEnabled && visionPermissionGranted
+            cockpitSwitch(
+                label: (visionActuallyActive && visionMuted) ? "MUTE" : "VISION",
+                icon: visionNeedsPerm ? "exclamationmark.triangle.fill" : (visionActuallyActive && visionMuted ? "eye.slash.fill" : "camera.aperture"),
+                isOn: visionActuallyActive,
+                warningLit: visionNeedsPerm,
+                accent: (visionNeedsPerm || visionMuted) ? amber : electricCyan,
+                helpText: visionNeedsPerm
+                    ? "VISION is off until Screen Recording is allowed — click to open Screen Recording Settings"
+                    : (visionMuted
+                        ? "Vision auto-muted for sensitive/chat window"
+                        : "VISION: Snap active window in RAM for visual context"),
+                action: onToggleVision
+            )
+
+            cockpitSwitch(
+                label: "MEMORY",
+                icon: "brain.head.profile",
+                isOn: memoryEnabled,
+                accent: emerald,
+                helpText: "MEMORY: Include target-grouped recent workspace history & cursor text",
+                action: onToggleMemory
+            )
+
+            cockpitSwitch(
+                label: "AUTO",
+                icon: "bolt.fill",
+                isOn: autoModeEnabled,
+                accent: amber,
+                helpText: "AUTO: Automatically stream Refined option while keeping Raw on clipboard",
+                action: onToggleAutoMode
+            )
+        }
     }
 
     @ViewBuilder
@@ -1442,45 +1541,6 @@ private struct HAL9000CockpitPanel: View {
                 shutterCounter: shutterCounter
             )
         }
-    }
-
-    private var timerBadge: some View {
-        let showLive = active && recordingStartedAt != nil
-        let formattedFrozen = lastDuration.map(Self.formatDuration)
-        let lit = showLive || formattedFrozen != nil
-        return Group {
-            if showLive, let started = recordingStartedAt {
-                Text(started, style: .timer).monospacedDigit()
-            } else if let formattedFrozen {
-                Text(formattedFrozen).monospacedDigit()
-            } else {
-                Text("0:00").monospacedDigit()
-            }
-        }
-        .font(.system(size: 9, weight: .bold, design: .monospaced))
-        .foregroundStyle(lit ? amber.opacity(0.96) : amber.opacity(0.28))
-        .frame(maxWidth: .infinity)
-        .frame(height: 22)
-        .background(amber.opacity(lit ? 0.14 : 0.035), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .stroke(amber.opacity(lit ? 0.42 : 0.08), lineWidth: 0.7)
-        )
-    }
-
-    private func telemetryChip(text: String, color: Color, lit: Bool) -> some View {
-        Text(text)
-            .font(.system(size: 8, weight: .heavy, design: .monospaced))
-            .lineLimit(1)
-            .minimumScaleFactor(0.75)
-            .foregroundStyle(lit ? color.opacity(0.95) : color.opacity(0.28))
-            .frame(maxWidth: .infinity)
-            .frame(height: 21)
-            .background(color.opacity(lit ? 0.12 : 0.03), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(color.opacity(lit ? 0.38 : 0.08), lineWidth: 0.7)
-            )
     }
 
     private func cockpitSwitch(
@@ -1525,10 +1585,6 @@ private struct HAL9000CockpitPanel: View {
         .help(helpText)
     }
 
-    private static func formatDuration(_ seconds: TimeInterval) -> String {
-        let clamped = max(0, Int(seconds.rounded()))
-        return String(format: "%d:%02d", clamped / 60, clamped % 60)
-    }
 }
 
 private struct ObservedHAL9000Eye: View {
@@ -1795,26 +1851,22 @@ internal struct HAL9000OpticalEye: View {
     }
 }
 
-/// Continuous C¹-smooth time & word-frequency integrator for `HoveringCrunchingBrainOverlay`
-/// so SSE token bursts smoothly swell glow & velocity without ever causing phase jumps or dot leaps.
+/// Continuous, C¹-smooth flow clock and energy envelope for `HoveringCrunchingBrainOverlay`.
+/// Token arrivals quicken and brighten the ridge impulses without ever causing phase jumps or dot leaps.
 internal final class NeuralFlowIntegrator {
     struct Snapshot {
-        let phase: Double
-        let lobePhase: Double
+        let clock: Double
         let pulse: Double
-        let convergence: CGFloat
     }
 
     private var lastTime: TimeInterval?
     private var lastCharCount: Int = 0
-    private var integratedPhase: Double = 0
-    private var integratedLobePhase: Double = 0
+    private var integratedClock: Double = 0
     private var targetPulse: Double = 0.16
     private var smoothedPulse: Double = 0.16
-    private var smoothedSpeed: Double = 0.34
-    private var smoothedConvergence: CGFloat = 1.0
+    private var smoothedSpeed: Double = 1.0
 
-    func step(now: TimeInterval, charCount: Int, streamPhase: StargateStreamPhase) -> Snapshot {
+    func step(now: TimeInterval, charCount: Int, tokensPerSecond: Double) -> Snapshot {
         if charCount < lastCharCount {
             lastCharCount = charCount
         }
@@ -1826,58 +1878,86 @@ internal final class NeuralFlowIntegrator {
 
         guard let prev = lastTime else {
             lastTime = now
-            return Snapshot(
-                phase: integratedPhase,
-                lobePhase: integratedLobePhase,
-                pulse: smoothedPulse,
-                convergence: smoothedConvergence
-            )
+            return Snapshot(clock: integratedClock, pulse: smoothedPulse)
         }
 
         let rawDt = now - prev
         guard rawDt > 0.0002 else {
-            return Snapshot(
-                phase: integratedPhase,
-                lobePhase: integratedLobePhase,
-                pulse: smoothedPulse,
-                convergence: smoothedConvergence
-            )
+            return Snapshot(clock: integratedClock, pulse: smoothedPulse)
         }
 
         lastTime = now
         let dt = min(0.05, rawDt)
 
-        // Smoothly decay raw word energy and second-order low-pass filter into `smoothedPulse`
+        // Decay word energy, then second-order low-pass filter it into the visible glow.
         targetPulse = max(0.10, targetPulse * exp(-dt * 2.9))
         smoothedPulse += (targetPulse - smoothedPulse) * (1.0 - exp(-dt * 7.5))
 
-        // Smoothly modulate glide velocity (calm 0.28 at rest -> 0.56 during rapid token flow)
-        let desiredSpeed = 0.28 + 0.28 * smoothedPulse
+        // Calm glide at rest; token throughput and fresh bursts smoothly quicken ridge impulses.
+        let throughput = min(1.0, max(0.0, tokensPerSecond / 160.0))
+        let desiredSpeed = 0.86 + 0.28 * smoothedPulse + 0.14 * throughput
         smoothedSpeed += (desiredSpeed - smoothedSpeed) * (1.0 - exp(-dt * 4.5))
+        integratedClock += dt * smoothedSpeed
 
-        // Integrate phase over dt (never `now * variableSpeed`, which teleports!)
-        integratedPhase += dt * smoothedSpeed
-        integratedLobePhase += dt * (0.52 + 0.26 * smoothedPulse)
-
-        // Smoothly converge focus lobes when transitioning from `.thinking` to `.writing`
-        let targetConv: CGFloat = (streamPhase == .writing) ? 0.48 : 1.0
-        smoothedConvergence += (targetConv - smoothedConvergence) * CGFloat(1.0 - exp(-dt * 4.0))
-
-        return Snapshot(
-            phase: integratedPhase,
-            lobePhase: integratedLobePhase,
-            pulse: smoothedPulse,
-            convergence: smoothedConvergence
-        )
+        return Snapshot(clock: integratedClock, pulse: smoothedPulse)
     }
 }
 
-/// Translucent, darker, box-bounded "Visual Intelligence" Neural Cortex overlay:
-/// scales dynamically to cover the thinking box without ever crossing its boundaries,
-/// illuminating individual cortical regions in a travelling Lissajous wave and gliding silky-smooth
-/// synaptic impulses across hemispheres whose glow & pace swell continuously with word frequency.
+/// The glyph is a bundled vector snapshot of SF Symbols' `brain` (Regular, SF Symbols 27 / macOS 27.4),
+/// calibrated to the same optical bounds as `Image(systemName: "brain").font(.system(size: 192))`.
+/// Freezing it keeps the silhouette — and therefore the ridge geometry — stable across OS symbol revisions.
+internal struct FrozenBrainGlyph: View {
+    let pointSize: CGFloat
+
+    private static let referencePointSize: CGFloat = 192
+    private static let referenceFrame = CGSize(width: 247, height: 208)
+
+    static func frameSize(for pointSize: CGFloat) -> CGSize {
+        CGSize(
+            width: pointSize * referenceFrame.width / referencePointSize,
+            height: pointSize * referenceFrame.height / referencePointSize
+        )
+    }
+
+    /// Rect occupied by the aspect-fit vector content when the glyph is centered in a canvas.
+    static func drawnRect(in containerSize: CGSize, pointSize: CGFloat) -> CGRect {
+        let frame = frameSize(for: pointSize)
+        let viewBox = BrainRidgeTopology.viewBoxSize
+        let scale = min(frame.width / viewBox.width, frame.height / viewBox.height)
+        let drawn = CGSize(width: viewBox.width * scale, height: viewBox.height * scale)
+        return CGRect(
+            x: (containerSize.width - drawn.width) * 0.5,
+            y: (containerSize.height - drawn.height) * 0.5,
+            width: drawn.width,
+            height: drawn.height
+        )
+    }
+
+    var body: some View {
+        let frame = Self.frameSize(for: pointSize)
+        Image("FrozenBrainGlyph", bundle: .module)
+            .renderingMode(.template)
+            .resizable()
+            .scaledToFit()
+            .frame(width: frame.width, height: frame.height)
+    }
+}
+
+/// One travelling ridge impulse, sampled from a validated `BrainRidgeTopology.Route`.
+private struct RidgeImpulse {
+    let routeIndex: Int
+    let progress: CGFloat
+    let envelope: CGFloat
+    let head: CGPoint
+}
+
+/// Translucent, darker, box-bounded "Visual Intelligence" Neural Cortex overlay.
+///
+/// The constellation is no longer a generic particle field clipped by the glyph mask. Its nodes live
+/// at the glyph's rounded fold terminals and branch junctions, and every impulse travels along a
+/// smooth route derived from the glyph's medial-axis ridge centerlines. Base illumination is a single
+/// even gradient; light is added locally by ridges, nodes, and impulses as tokens stream.
 private struct HoveringCrunchingBrainOverlay: View {
-    let streamPhase: StargateStreamPhase
     let tokenCount: Int
     let tokensPerSecond: Double
     let cyan: Color
@@ -1886,29 +1966,21 @@ private struct HoveringCrunchingBrainOverlay: View {
 
     @State private var flowIntegrator = NeuralFlowIntegrator()
 
-    // 12 normalized cortical nodes across Left & Right hemispheres (strictly within [-0.35, 0.35])
-    private static let corticalNodes: [(CGFloat, CGFloat)] = [
-        (-0.33, -0.10), (-0.22, -0.25), (-0.13, -0.06), (-0.31, 0.14), (-0.18, 0.24), (-0.07, 0.09),
-        ( 0.33, -0.10), ( 0.22, -0.25), ( 0.13, -0.06), ( 0.31, 0.14), ( 0.18, 0.24), ( 0.07, 0.09)
-    ]
-
-    // Intra-hemisphere & corpus-callosum synaptic pathways
-    private static let axonEdges: [(Int, Int)] = [
-        (0, 1), (1, 2), (0, 2), (0, 3), (3, 4), (4, 5), (2, 5),
-        (6, 7), (7, 8), (6, 8), (6, 9), (9, 10), (10, 11), (8, 11),
-        (2, 8), (5, 11), (1, 7)
-    ]
-
     private let deepSlateTeal = Color(red: 0.10, green: 0.37, blue: 0.50)
     private let mutedSapphire = Color(red: 0.15, green: 0.52, blue: 0.68)
     private let mutedBioEmerald = Color(red: 0.11, green: 0.48, blue: 0.42)
     private let smokyBackdrop = Color(red: 0.014, green: 0.036, blue: 0.058)
+    private let impulseCore = Color(red: 0.86, green: 0.98, blue: 1.0)
+
+    /// Staggered start times (seconds) for the six ridge routes, so the first frame already has activity across the glyph.
+    private static let impulsePhaseOffsets: [Double] = [1.70, 3.10, 1.85, 0.90, 1.10, 0.80]
+    private static let tailSteps = 14
 
     var body: some View {
         GeometryReader { geo in
             let w = max(80, geo.size.width)
             let h = max(80, geo.size.height)
-            // Size brain up to fill most of the box while keeping a strict interior margin so nothing ever clips or escapes
+            // Size the brain up to fill most of the box while keeping an interior margin.
             let maxBrainH = max(56, h - 22)
             let maxBrainW = max(68, (w - 32) / 1.18)
             let brainSize = min(192, min(maxBrainH * 0.88, maxBrainW))
@@ -1917,21 +1989,17 @@ private struct HoveringCrunchingBrainOverlay: View {
 
             TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: reduceMotion)) { timeline in
                 let t = timeline.date.timeIntervalSinceReferenceDate
-                let snap = flowIntegrator.step(now: t, charCount: tokenCount, streamPhase: streamPhase)
-                // Very subtle organic breathing (±2.2%) so the large brain stays 100% inside the card
+                let snap = flowIntegrator.step(
+                    now: t,
+                    charCount: tokenCount,
+                    tokensPerSecond: tokensPerSecond
+                )
+                // Very subtle organic breathing (±2.2%) so the large brain stays 100% inside the card.
                 let subtleScale = reduceMotion ? 1.0 : (1.0 + 0.022 * sin(t * 1.45))
-                let convergence = snap.convergence
-                let lobeT = snap.lobePhase
-                let pulse = snap.pulse
-
-                // Lissajous dual-focus cortical thoughts drifting smoothly across hemispheres
-                let focusAX = reduceMotion ? 0.0 : CGFloat(sin(lobeT * 1.25)) * rx * 0.60 * convergence
-                let focusAY = reduceMotion ? 0.0 : CGFloat(sin(lobeT * 1.95)) * ry * 0.54 * convergence
-                let focusBX = reduceMotion ? 0.0 : CGFloat(-cos(lobeT * 0.92)) * rx * 0.56 * convergence
-                let focusBY = reduceMotion ? 0.0 : CGFloat(sin(lobeT * 1.48 + 1.1)) * ry * 0.50 * convergence
+                let pulse = CGFloat(snap.pulse)
 
                 ZStack {
-                    // 1. Soft translucent dark-glass veil across the interior so the brain covers the text gently without blinding brightness
+                    // 1. Soft translucent dark-glass veil so the brain veils the text without blocking it.
                     Ellipse()
                         .fill(
                             RadialGradient(
@@ -1947,14 +2015,13 @@ private struct HoveringCrunchingBrainOverlay: View {
                         )
                         .frame(width: min(w - 6, rx * 2.45), height: min(h - 6, ry * 2.45))
 
-                    // 2. Base darker, translucent Brain silhouette (thoughts shimmer faintly right through it)
-                    Image(systemName: "brain")
-                        .font(.system(size: brainSize, weight: .regular))
+                    // 2. Evenly illuminated base glyph. No roaming regional blobs: light only travels on ridges.
+                    FrozenBrainGlyph(pointSize: brainSize)
                         .foregroundStyle(
                             LinearGradient(
                                 colors: [
-                                    deepSlateTeal.opacity(0.28 + 0.06 * pulse),
-                                    mutedBioEmerald.opacity(0.22 + 0.05 * pulse)
+                                    mutedSapphire.opacity(0.40 + 0.04 * Double(pulse)),
+                                    mutedBioEmerald.opacity(0.32 + 0.04 * Double(pulse))
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -1962,133 +2029,17 @@ private struct HoveringCrunchingBrainOverlay: View {
                         )
                         .scaleEffect(subtleScale)
 
-                    // 3. Regional Cortical Illumination — masked strictly INSIDE the brain folds so individual lobes light up as it thinks!
-                    Image(systemName: "brain")
-                        .font(.system(size: brainSize, weight: .regular))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [
-                                    mutedSapphire.opacity(0.40 + 0.12 * pulse),
-                                    cyan.opacity(0.32 + 0.12 * pulse),
-                                    mutedBioEmerald.opacity(0.36 + 0.10 * pulse)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .mask(
-                            ZStack {
-                                Circle()
-                                    .fill(
-                                        RadialGradient(
-                                            colors: [.white, .white.opacity(0.35), .clear],
-                                            center: .center,
-                                            startRadius: 4,
-                                            endRadius: brainSize * 0.42
-                                        )
-                                    )
-                                    .frame(width: brainSize * 0.84, height: brainSize * 0.84)
-                                    .offset(x: focusAX, y: focusAY)
-
-                                Circle()
-                                    .fill(
-                                        RadialGradient(
-                                            colors: [.white.opacity(0.85), .white.opacity(0.25), .clear],
-                                            center: .center,
-                                            startRadius: 4,
-                                            endRadius: brainSize * 0.36
-                                        )
-                                    )
-                                    .frame(width: brainSize * 0.72, height: brainSize * 0.72)
-                                    .offset(x: focusBX, y: focusBY)
-                            }
-                        )
-                        .scaleEffect(subtleScale)
-
-                    // 4. Silky-smooth Synaptic Constellation & Continuous Neural Impulses strictly inside the hemispheres
+                    // 3. Ridge-routed neural activity: centerline spines, junction nodes, and travelling impulses.
                     Canvas { context, size in
-                        let center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-                        let pts: [CGPoint] = Self.corticalNodes.map { nx, ny in
-                            CGPoint(
-                                x: center.x + nx * brainSize * 1.12 * subtleScale,
-                                y: center.y + ny * brainSize * 0.92 * subtleScale
-                            )
-                        }
-
-                        var nodeActivation = Array(repeating: CGFloat(0.0), count: pts.count)
-
-                        // Subtle curved axon filaments
-                        for (idx, edge) in Self.axonEdges.enumerated() {
-                            let p0 = pts[edge.0]
-                            let p2 = pts[edge.1]
-                            let mid = CGPoint(
-                                x: (p0.x + p2.x) * 0.5 + CGFloat((idx % 2 == 0) ? 1 : -1) * 5.0,
-                                y: (p0.y + p2.y) * 0.5 - 4.0
-                            )
-                            var path = Path()
-                            path.move(to: p0)
-                            path.addQuadCurve(to: p2, control: mid)
-                            context.stroke(
-                                path,
-                                with: .color(mutedSapphire.opacity(0.13 + 0.04 * pulse)),
-                                lineWidth: 0.85
-                            )
-
-                            // 6 staggered, continuously integrated synaptic packets gliding smoothly with soft fade-in/out envelopes
-                            if !reduceMotion && idx % 3 != 1 {
-                                let rate = 0.78 + Double(idx % 4) * 0.09
-                                let rawProg = (snap.phase * rate + Double(idx) * 0.19)
-                                    .truncatingRemainder(dividingBy: 1.0)
-                                let linU = CGFloat(rawProg < 0 ? rawProg + 1.0 : rawProg)
-                                // Gentle ease-in-out glide + sine fade envelope so endpoints never pop!
-                                let smoothU = linU * linU * (3.0 - 2.0 * linU)
-                                let u = 0.45 * linU + 0.55 * smoothU
-                                let envelope = sin(.pi * Double(linU))
-
-                                let oneMinusU = 1.0 - u
-                                let sx = oneMinusU * oneMinusU * p0.x + 2 * oneMinusU * u * mid.x + u * u * p2.x
-                                let sy = oneMinusU * oneMinusU * p0.y + 2 * oneMinusU * u * mid.y + u * u * p2.y
-
-                                if linU < 0.24 {
-                                    nodeActivation[edge.0] = max(nodeActivation[edge.0], (0.24 - linU) / 0.24 * CGFloat(0.6 + 0.4 * pulse))
-                                } else if linU > 0.76 {
-                                    nodeActivation[edge.1] = max(nodeActivation[edge.1], (linU - 0.76) / 0.24 * CGFloat(0.6 + 0.4 * pulse))
-                                }
-
-                                let coreR = CGFloat(1.7 + 0.75 * pulse)
-                                let haloR = coreR * 2.5
-                                let sparkAlpha = envelope * (0.28 + 0.22 * pulse)
-                                let haloAlpha = envelope * (0.09 + 0.10 * pulse)
-
-                                context.fill(
-                                    Path(ellipseIn: CGRect(x: sx - haloR, y: sy - haloR, width: haloR * 2, height: haloR * 2)),
-                                    with: .color(cyan.opacity(haloAlpha))
-                                )
-                                context.fill(
-                                    Path(ellipseIn: CGRect(x: sx - coreR, y: sy - coreR, width: coreR * 2, height: coreR * 2)),
-                                    with: .color(cyan.opacity(sparkAlpha))
-                                )
-                            }
-                        }
-
-                        // Cortical synapse nodes (gently breathe when a thought packet departs or arrives)
-                        for (i, pt) in pts.enumerated() {
-                            let act = nodeActivation[i]
-                            let r: CGFloat = 1.7 + act * 1.4
-                            let nodeRect = CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)
-                            if act > 0.05 {
-                                let glowR = r + 3.8
-                                context.fill(
-                                    Path(ellipseIn: CGRect(x: pt.x - glowR, y: pt.y - glowR, width: glowR * 2, height: glowR * 2)),
-                                    with: .color(emerald.opacity(0.15 * Double(act)))
-                                )
-                            }
-                            context.fill(
-                                Path(ellipseIn: nodeRect),
-                                with: .color(mutedSapphire.opacity(0.22 + 0.24 * Double(act)))
-                            )
-                        }
+                        drawRidgeNetwork(
+                            context: &context,
+                            size: size,
+                            brainSize: brainSize,
+                            clock: snap.clock,
+                            pulse: pulse
+                        )
                     }
+                    .scaleEffect(subtleScale)
                     .allowsHitTesting(false)
                 }
                 .frame(width: w, height: h)
@@ -2097,8 +2048,174 @@ private struct HoveringCrunchingBrainOverlay: View {
         }
         .clipped()
     }
-}
 
+    private func drawRidgeNetwork(
+        context: inout GraphicsContext,
+        size: CGSize,
+        brainSize: CGFloat,
+        clock: Double,
+        pulse: CGFloat
+    ) {
+        let glyphRect = FrozenBrainGlyph.drawnRect(in: size, pointSize: brainSize)
+        let viewBox = BrainRidgeTopology.viewBoxSize
+        let pointScale = glyphRect.width / viewBox.width
+
+        func mapped(_ viewPoint: CGPoint) -> CGPoint {
+            CGPoint(
+                x: glyphRect.minX + viewPoint.x * pointScale,
+                y: glyphRect.minY + viewPoint.y * pointScale
+            )
+        }
+
+        func sample(_ route: BrainRidgeTopology.Route, at progress: CGFloat) -> CGPoint {
+            let points = route.points
+            guard points.count > 1 else { return points.first ?? .zero }
+            let clamped = min(1, max(0, progress))
+            let position = clamped * CGFloat(points.count - 1)
+            let index = min(points.count - 2, Int(position))
+            let fraction = position - CGFloat(index)
+            let a = points[index]
+            let b = points[index + 1]
+            return CGPoint(x: a.x + (b.x - a.x) * fraction, y: a.y + (b.y - a.y) * fraction)
+        }
+
+        func circle(at point: CGPoint, radius: CGFloat) -> Path {
+            Path(ellipseIn: CGRect(
+                x: point.x - radius,
+                y: point.y - radius,
+                width: radius * 2,
+                height: radius * 2
+            ))
+        }
+
+        // 1. Faint continuous spine along every ridge. The wide low-alpha pass lifts the fold evenly,
+        //    while the thin pass makes the exact ridge centerline legible.
+        let lineWidth = max(0.62, brainSize * 0.0042)
+        for route in BrainRidgeTopology.routes {
+            var path = Path()
+            for (index, point) in route.points.enumerated() {
+                let p = mapped(point)
+                if index == 0 { path.move(to: p) } else { path.addLine(to: p) }
+            }
+            context.stroke(
+                path,
+                with: .color(cyan.opacity(0.035 + 0.015 * Double(pulse))),
+                style: StrokeStyle(lineWidth: lineWidth * 3.2, lineCap: .round, lineJoin: .round)
+            )
+            context.stroke(
+                path,
+                with: .color(cyan.opacity(0.19 + 0.06 * Double(pulse))),
+                style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+            )
+        }
+
+        // 2. Build the current set of impulses from the integrated flow clock.
+        var impulses: [RidgeImpulse] = []
+        if !reduceMotion {
+            for (routeIndex, route) in BrainRidgeTopology.routes.enumerated() {
+                let travelSeconds = max(2.4, Double(route.length) / 150.0)
+                let gapSeconds = max(0.55, min(2.0, travelSeconds * 0.28))
+                let loopSeconds = travelSeconds + gapSeconds
+                let impulseCount = max(1, Int((Double(route.length) / 560.0).rounded()))
+                let offset = Self.impulsePhaseOffsets[routeIndex % Self.impulsePhaseOffsets.count]
+
+                for lane in 0..<impulseCount {
+                    let phaseTime = (clock + offset + Double(lane) * loopSeconds / Double(impulseCount))
+                        .truncatingRemainder(dividingBy: loopSeconds)
+                    guard phaseTime >= 0, phaseTime < travelSeconds else { continue }
+                    let progress = CGFloat(phaseTime / travelSeconds)
+                    let envelope = CGFloat(sin(Double.pi * Double(progress)))
+                    guard envelope > 0.015 else { continue }
+                    impulses.append(RidgeImpulse(
+                        routeIndex: routeIndex,
+                        progress: progress,
+                        envelope: envelope,
+                        head: sample(route, at: progress)
+                    ))
+                }
+            }
+        }
+
+        // 3. Nodes at real topology points: rounded fold terminals (emerald) and branch junctions (cyan).
+        var nodeActivation = [CGFloat](repeating: 0, count: BrainRidgeTopology.nodes.count)
+        for impulse in impulses {
+            for (index, node) in BrainRidgeTopology.nodes.enumerated() {
+                let dx = Double(node.position.x - impulse.head.x)
+                let dy = Double(node.position.y - impulse.head.y)
+                let distanceSquared = dx * dx + dy * dy
+                guard distanceSquared < 62 * 62 else { continue }
+                let activation = CGFloat(exp(-distanceSquared / (2.0 * 23.0 * 23.0)))
+                    * impulse.envelope
+                    * (0.68 + 0.32 * pulse)
+                nodeActivation[index] = max(nodeActivation[index], activation)
+            }
+        }
+
+        for (index, node) in BrainRidgeTopology.nodes.enumerated() {
+            let activation = nodeActivation[index]
+            let center = mapped(node.position)
+            let radius: CGFloat = (node.isTerminal ? 1.15 : 1.40) + activation * 0.50
+            let tint = node.isTerminal ? emerald : cyan
+
+            if activation > 0.04 {
+                context.fill(
+                    circle(at: center, radius: radius + 2.8 + activation * 1.4),
+                    with: .color(tint.opacity(0.05 + 0.13 * Double(activation)))
+                )
+                context.fill(
+                    circle(at: center, radius: radius + 1.4),
+                    with: .color(tint.opacity(0.06 + 0.12 * Double(activation)))
+                )
+            }
+            context.fill(
+                circle(at: center, radius: radius),
+                with: .color(tint.opacity(0.24 + 0.60 * Double(activation)))
+            )
+            context.fill(
+                circle(at: center, radius: max(0.55, radius * 0.42)),
+                with: .color(impulseCore.opacity(0.28 + 0.55 * Double(activation)))
+            )
+        }
+
+        // 4. Bright impulses: a soft luminous tail that thins toward the head, then a white-hot core and halo.
+        for impulse in impulses {
+            let route = BrainRidgeTopology.routes[impulse.routeIndex]
+            let envelope = impulse.envelope
+            let tailLength = min(route.length * 0.26, 38.0)
+
+            for step in stride(from: Self.tailSteps, through: 1, by: -1) {
+                let t = CGFloat(step) / CGFloat(Self.tailSteps)
+                let tailProgress = impulse.progress - (tailLength * t) / route.length
+                guard tailProgress > 0 else { continue }
+                let tailEnvelope = CGFloat(sin(Double.pi * Double(tailProgress)))
+                let remaining = 1 - t
+                let tailAlpha = envelope * tailEnvelope
+                    * remaining * remaining
+                    * (0.46 + 0.10 * pulse)
+                let tailRadius = (0.42 + 0.88 * remaining) * (0.88 + 0.16 * pulse)
+                context.fill(
+                    circle(at: mapped(sample(route, at: tailProgress)), radius: tailRadius),
+                    with: .color(cyan.opacity(Double(tailAlpha)))
+                )
+            }
+
+            let head = mapped(impulse.head)
+            let headRadius = 1.35 + 0.28 * pulse
+            context.fill(
+                circle(at: head, radius: headRadius * (5.2 - 0.6 * pulse)),
+                with: .color(cyan.opacity(Double(envelope) * (0.10 + 0.08 * Double(pulse))))
+            )
+            context.fill(
+                circle(at: head, radius: headRadius * 2.4),
+                with: .color(cyan.opacity(Double(envelope) * (0.24 + 0.10 * Double(pulse))))
+            )
+            context.fill(
+                circle(at: head, radius: headRadius * 0.92),
+                with: .color(impulseCore.opacity(Double(envelope) * (0.84 + 0.10 * Double(pulse))))
+            )
+        }
+    }
+}
 /// Unmistakable center-bridge vertical Mercury / Spiciness Thermometer sitting directly
 /// between the `RAW` card (left) and `✦ PROCESSED` card (right).
 /// Signals edit gravity in 0.1s via Green (`NO EDITS`) · Amber (`MODEST`) · Spicy Red (`SPICY`).

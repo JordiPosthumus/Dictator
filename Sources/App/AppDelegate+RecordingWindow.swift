@@ -116,11 +116,11 @@ internal extension AppDelegate {
             let avail = screen?.visibleFrame.size ?? CGSize(width: 1512, height: 982)
 
             let rawThinkingSample = "Hey bro, why is the local benchmark failing on csm 1000000000? Also let's clean up that old checkpoint folder once the run finishes."
-            let modestUpgraded = "Hey bro — why is the local benchmark failing on CSM 1B (`503 no_healthy_workers`)? Also, once the run finishes, let's clean up that old checkpoint folder."
+            let modestUpgraded = "Hey bro, why is the local benchmark failing on CSM 1B (`503 no_healthy_workers`)? Also, once the run finishes, let's clean up that old checkpoint folder."
 
-            let rawCleanSample = "Sounds great, my bro — push that branch and let's call it a night."
+            let rawCleanSample = "Sounds great, my bro. Push that branch and let's call it a night."
 
-            let rawSpicySample = "Okay fresh idea my friend — let's design a retro-futuristic browser co-op wave survival game we can jump into with a single link."
+            let rawSpicySample = "Okay fresh idea my friend! Let's design a retro-futuristic browser co-op wave survival game we can jump into with a single link."
             let spicyText = """
             Okay, fresh idea, my friend! Let's design a retro-futuristic browser co-op wave survival game we can jump into with a single link.
 
@@ -159,9 +159,9 @@ internal extension AppDelegate {
                         promptTokens: 1540,
                         cachedPromptTokens: 1280,
                         visionSnapshotKB: 108,
-                        note: "No edits needed — exact spoken words",
+                        note: "No edits needed: exact spoken words",
                         upgradedText: rawCleanSample,
-                        reasoningTrace: "Gear 1 — already crisp and natural, zero copy fixes needed.",
+                        reasoningTrace: "Gear 1: already crisp and natural, zero copy fixes needed.",
                         activeChoice: .upgraded,
                         flightLogID: UUID()
                     )
@@ -230,8 +230,6 @@ internal extension AppDelegate {
                 let view = FloatingRecorderView(
                     status: .success,
                     audioLevel: 0,
-                    recordingStartedAt: nil,
-                    lastDuration: 9,
                     finalText: activeTxt,
                     availableSize: avail,
                     stargatePhase: phase,

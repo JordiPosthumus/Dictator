@@ -6,6 +6,10 @@ The original MIT license and `Copyright (c) 2024 AudioWhisper Contributors` noti
 
 The app also builds on HotKey and the existing Parakeet-MLX / MLX runtime. Their respective projects and model authors retain their own copyrights and licenses.
 
+## Interface glyph
+
+The frozen neural glyph used for ridge-routed brain motion is the `brain` symbol from Apple's SF Symbols (Regular), bundled as a vector asset so the geometry stays stable across OS symbol revisions. Apple and SF Symbols are trademarks of Apple Inc.; the glyph remains subject to Apple's SF Symbols license.
+
 ## Optional Bark models
 
 Dictator can optionally load the Bark 3.0 speech models by [Underdog](https://underdog.ai/bark), created by Conway Research:
@@ -16,4 +20,3 @@ Dictator can optionally load the Bark 3.0 speech models by [Underdog](https://un
 - [Underdog-Bark-3.0-Pro](https://huggingface.co/ConwayResearch/Underdog-Bark-3.0-Pro)
 
 These model files are licensed under **CC-BY 4.0** and are downloaded separately by the user; they are not bundled with Dictator. Bark 3.0 is built on NVIDIA's [parakeet-tdt-0.6b-v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) and Moondream's [parakeet-ultra](https://huggingface.co/moondream/parakeet-ultra), both CC-BY 4.0. Thank you to Underdog, NVIDIA, and Moondream.
-
