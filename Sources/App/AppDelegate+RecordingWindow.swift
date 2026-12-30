@@ -114,56 +114,62 @@ internal extension AppDelegate {
         Task { @MainActor in
             let screen = NSScreen.main ?? NSScreen.screens.first
             let avail = screen?.visibleFrame.size ?? CGSize(width: 1512, height: 982)
-            let screenFrame = screen?.frame ?? CGRect(x: 0, y: 0, width: 1512, height: 982)
 
-            let rawSample = "Okay, that's incredible, my friend. I'm testing this thing now and want to see at a single glance whether the edits were green, amber, or spicy red."
-            let modestText = "Okay, that's incredible, my friend! I'm testing this right now and want to tell in 0.1 seconds whether Dictator made no edits, modest edits, or a spicy rewrite."
+            let rawThinkingSample = "Hey bro, why is the local benchmark failing on csm 1000000000? Also let's clean up that old checkpoint folder once the run finishes."
+            let modestUpgraded = "Hey bro — why is the local benchmark failing on CSM 1B (`503 no_healthy_workers`)? Also, once the run finishes, let's clean up that old checkpoint folder."
+
+            let rawCleanSample = "Sounds great, my bro — push that branch and let's call it a night."
+
+            let rawSpicySample = "Okay fresh idea my friend — let's design a retro-futuristic browser co-op wave survival game we can jump into with a single link."
             let spicyText = """
-            Okay, fresh idea, my friend! Let's design a retro-futuristic co-op wave survival game we can jump into with a single browser link.
+            Okay, fresh idea, my friend! Let's design a retro-futuristic browser co-op wave survival game we can jump into with a single link.
 
-            - Core loop & feel: punchy knockback, hit-stop, and escalating wave variety.
-            - Drop-in co-op: safe mid-match friend spawns and host-drop recovery.
-            - Scope for v1: one arena and two enemy types so we prove the fun first.
+            - Core loop & feel: punchy knockback, crisp hit-stop, and escalating wave variety.
+            - Drop-in co-op: instant room link, safe mid-wave friend spawns, and host-drop recovery.
+            - Tight v1 scope: one arena and two enemy archetypes so we prove the fun first.
 
-            Before writing code, grill me 1–2 short questions at a time on the open forks.
+            Before writing piles of code, grill me 1–2 short questions at a time on the open design forks.
             """
 
-            let cases: [(String, String, StargateHUDPhase)] = [
+            let cases: [(String, String, String, StargateHUDPhase)] = [
                 (
-                    "installed_0_thinking.png",
-                    rawSample,
+                    "ui-1-thinking-cortex.png",
+                    rawThinkingSample,
+                    rawThinkingSample,
                     .running(
                         explicit: false,
                         phase: .thinking,
                         model: "deepseek-v4.1-flash",
                         note: "",
                         partialText: "",
-                        reasoningTrace: "Checking active conversation context and determining editorial gear...",
+                        reasoningTrace: "Active app: Antigravity (Gear 2 Co-Pilot).\nGrounding 'csm 1000000000' from visible terminal pane to 'CSM 1B' (`503 no_healthy_workers`), structuring both points cleanly while keeping upbeat voice intact...",
                         tokensPerSecond: 118,
                         visionSnapshotKB: 112
                     )
                 ),
                 (
-                    "installed_1_green_no_edits.png",
-                    rawSample,
+                    "ui-2-green-no-edits.png",
+                    rawCleanSample,
+                    rawCleanSample,
                     .ready(
                         model: "deepseek-v4.1-flash",
                         nodeHeader: "local-node-1",
-                        latencySeconds: 0.7,
-                        tokensPerSecond: 120,
+                        latencySeconds: 0.9,
+                        tokensPerSecond: 124,
                         promptTokens: 1540,
                         cachedPromptTokens: 1280,
-                        visionSnapshotKB: 112,
+                        visionSnapshotKB: 108,
                         note: "No edits needed — exact spoken words",
-                        upgradedText: rawSample,
-                        reasoningTrace: "Already crisp.",
+                        upgradedText: rawCleanSample,
+                        reasoningTrace: "Gear 1 — already crisp and natural, zero copy fixes needed.",
                         activeChoice: .upgraded,
                         flightLogID: UUID()
                     )
                 ),
                 (
-                    "installed_2_amber_modest.png",
-                    modestText,
+                    "ui-3-blue-modest.png",
+                    rawThinkingSample,
+                    modestUpgraded,
                     .ready(
                         model: "deepseek-v4.1-flash",
                         nodeHeader: "local-node-1",
@@ -172,20 +178,21 @@ internal extension AppDelegate {
                         promptTokens: 1620,
                         cachedPromptTokens: 1280,
                         visionSnapshotKB: 112,
-                        note: "Gear 2 · Tightened phrasing, kept warmth",
-                        upgradedText: modestText,
+                        note: "Gear 2 · Grounded CSM 1B error, kept warmth",
+                        upgradedText: modestUpgraded,
                         reasoningTrace: "Gear 2 modest polish.",
                         activeChoice: .upgraded,
                         flightLogID: UUID()
                     )
                 ),
                 (
-                    "installed_3_red_spicy.png",
+                    "ui-4-red-spicy.png",
+                    rawSpicySample,
                     spicyText,
                     .ready(
                         model: "deepseek-v4.1-flash",
                         nodeHeader: "local-node-1",
-                        latencySeconds: 4.3,
+                        latencySeconds: 4.1,
                         tokensPerSecond: 122,
                         promptTokens: 1680,
                         cachedPromptTokens: 1280,
@@ -200,7 +207,7 @@ internal extension AppDelegate {
             ]
 
             let proofWindow = ChromelessWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 1080, height: 420),
+                contentRect: NSRect(x: -12000, y: -12000, width: 1080, height: 420),
                 styleMask: [.borderless],
                 backing: .buffered,
                 defer: false
@@ -208,13 +215,12 @@ internal extension AppDelegate {
             proofWindow.backgroundColor = .clear
             proofWindow.isOpaque = false
             proofWindow.hasShadow = true
-            proofWindow.level = .modalPanel
 
             var capturedFiles: [String] = []
-            for (fname, activeTxt, phase) in cases {
+            for (fname, rawRef, activeTxt, phase) in cases {
                 let layout = StargateHUDLayoutHelper.computeLayout(
                     transcript: activeTxt,
-                    rawReferenceText: rawSample,
+                    rawReferenceText: rawRef,
                     finalTextIsNil: false,
                     isEditing: false,
                     stargatePhase: phase,
@@ -225,11 +231,11 @@ internal extension AppDelegate {
                     status: .success,
                     audioLevel: 0,
                     recordingStartedAt: nil,
-                    lastDuration: 11,
+                    lastDuration: 9,
                     finalText: activeTxt,
                     availableSize: avail,
                     stargatePhase: phase,
-                    rawReferenceText: rawSample,
+                    rawReferenceText: rawRef,
                     visionEnabled: true,
                     visionPermissionGranted: true,
                     memoryEnabled: true,
@@ -247,12 +253,11 @@ internal extension AppDelegate {
                 host.wantsLayer = true
                 proofWindow.contentView = host
                 proofWindow.setFrame(
-                    RecorderWindowGeometry.centered(size: layout.size, on: screenFrame),
+                    NSRect(origin: CGPoint(x: -12000, y: -12000), size: layout.size),
                     display: true
                 )
-                proofWindow.orderFrontRegardless()
                 host.layoutSubtreeIfNeeded()
-                try? await Task.sleep(for: .milliseconds(260))
+                try? await Task.sleep(for: .milliseconds(280))
 
                 let outURL = outDir.appendingPathComponent(fname)
                 try? FileManager.default.removeItem(at: outURL)

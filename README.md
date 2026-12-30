@@ -50,6 +50,28 @@ Dictator was designed first and foremost to pair **100% local on-device speech**
 4. **Double-Tap `⌘⌘` Anytime to Swap:** Want Raw after all — or want to flip back to Processed? Double-tap Command (**`[⌘][⌘] Swap`**) as many times as you like to toggle the glowing armed card, then hit **`⌘V`** to paste and auto-hide.
 5. **Fix Once, Remember Forever (`✎` → `+ Remember`):** Click `✎` on either card to tweak a proper noun inline; Dictator spots the correction and offers a 1-click **`+ Remember`** dictionary rule so both local speech post-processing and your LLM co-pilot nail the spelling from then on.
 
+### Dictator in Action
+
+**1. Instant Raw Clipboard + Visual Intelligence Cortex Thinking (`118 tok/s`)** — Your raw words are armed for `⌘V` the millisecond you release Right `⌘`, while a translucent neural cortex and readable thought stream crunch away beside it:
+<p align="center">
+  <img src="assets/ui-1-thinking-cortex.png" alt="Dictator Thinking — Raw Armed on Left, Visual Intelligence Neural Cortex on Right" width="100%" />
+</p>
+
+**2. Calm Sky-Blue `MODEST` Polish (Gear 2 Co-Pilot)** — Grounds misheard technical shorthand from your active window (`csm 1000000000` → `CSM 1B`) while keeping your upbeat voice intact:
+<p align="center">
+  <img src="assets/ui-3-blue-modest.png" alt="Dictator Modest Edits — Calm Sky-Blue Spiciness Thermometer" width="100%" />
+</p>
+
+**3. Red `🔥 SPICY` Blank-Slate Launchpad (Gear 3 + Interactive `grill-me`)** — Expands a 1-sentence brainstorm into structured product pillars + a concise 1–2 question interactive `grill-me`, lighting the thermometer Red so you know at a `0.1 s` glance to take a quick read before pasting:
+<p align="center">
+  <img src="assets/ui-4-red-spicy.png" alt="Dictator Spicy Edits — Red Spiciness Thermometer with Gear 3 Product Pillars and Grill-Me" width="100%" />
+</p>
+
+**4. Emerald Green `NO EDITS` (Gear 1 Cruise)** — When your spoken sentence is already crisp, Dictator keeps the exact same dual-card frame with an unmistakable Green `CLEAN / NO EDITS` thermometer:
+<p align="center">
+  <img src="assets/ui-2-green-no-edits.png" alt="Dictator No Edits — Emerald Green Clean Thermometer" width="100%" />
+</p>
+
 ---
 
 ## Automatic 3-Gear Product Co-Author Engine
