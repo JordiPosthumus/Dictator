@@ -28,6 +28,7 @@ internal enum AppDefaults {
         static let stargateMode = "stargateMode"
         static let stargateVisionEnabled = "stargateVisionEnabled"
         static let stargateMemoryEnabled = "stargateMemoryEnabled"
+        static let stargateSuggestEnabled = "stargateSuggestEnabled"
         static let stargateCrossAppMemory = "stargateCrossAppMemory"
         static let stargateBaseURL = "stargateBaseURL"
         static let stargateSelectedModel = "stargateSelectedModel"
@@ -69,6 +70,11 @@ internal enum AppDefaults {
 
     internal static func stargateMemoryEnabled(in defaults: UserDefaults = .standard) -> Bool {
         defaults.object(forKey: Keys.stargateMemoryEnabled) as? Bool ?? true
+    }
+
+    /// SUGGEST switch: lets Dictator add one high-value idea. Persistent, on by default.
+    internal static func stargateSuggestEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: Keys.stargateSuggestEnabled) as? Bool ?? true
     }
 
     internal static func stargateCrossAppMemory(in defaults: UserDefaults = .standard) -> Bool {
@@ -123,6 +129,7 @@ internal enum AppDefaults {
             Keys.stargateMode: StargateInvocationMode.ambientAuto.rawValue,
             Keys.stargateVisionEnabled: true,
             Keys.stargateMemoryEnabled: true,
+            Keys.stargateSuggestEnabled: true,
             Keys.stargateCrossAppMemory: false,
             Keys.stargateBaseURL: defaultStargateBaseURL,
             Keys.stargateSelectedModel: defaultStargateModel,
