@@ -1943,9 +1943,9 @@ internal struct FrozenBrainGlyph: View {
     }
 }
 
-/// One travelling ridge impulse, sampled from a validated `BrainRidgeTopology.Route`.
+/// One travelling ridge impulse, sampled from a validated pulse journey.
 private struct RidgeImpulse {
-    let routeIndex: Int
+    let journeyIndex: Int
     let progress: CGFloat
     let envelope: CGFloat
     let head: CGPoint
@@ -1972,10 +1972,6 @@ private struct HoveringCrunchingBrainOverlay: View {
     private let mutedBioEmerald = Color(red: 0.11, green: 0.48, blue: 0.42)
     private let smokyBackdrop = Color(red: 0.014, green: 0.036, blue: 0.058)
     private let impulseCore = Color(red: 0.86, green: 0.98, blue: 1.0)
-
-    /// Staggered start times (seconds) for the six ridge routes, so the first frame already has activity across the glyph.
-    private static let impulsePhaseOffsets: [Double] = [1.70, 3.10, 1.85, 0.90, 1.10, 0.80]
-    private static let tailSteps = 14
 
     var body: some View {
         GeometryReader { geo in
@@ -2113,26 +2109,29 @@ private struct HoveringCrunchingBrainOverlay: View {
         // 2. Build the current set of impulses from the integrated flow clock.
         var impulses: [RidgeImpulse] = []
         if !reduceMotion {
-            for (routeIndex, route) in BrainRidgeTopology.routes.enumerated() {
-                let travelSeconds = max(2.4, Double(route.length) / 150.0)
+            for (journeyIndex, journey) in BrainRidgeTopology.pulseJourneys.enumerated() {
+                let travelSeconds = max(2.4, Double(journey.length) / RidgePulseChoreography.travelSpeed)
                 let gapSeconds = max(0.55, min(2.0, travelSeconds * 0.28))
                 let loopSeconds = travelSeconds + gapSeconds
-                let impulseCount = max(1, Int((Double(route.length) / 560.0).rounded()))
-                let offset = Self.impulsePhaseOffsets[routeIndex % Self.impulsePhaseOffsets.count]
+                let impulseCount = RidgePulseChoreography.impulseCount(forJourney: journeyIndex)
+                let offset = RidgePulseChoreography.phaseOffset(forJourney: journeyIndex)
 
                 for lane in 0..<impulseCount {
                     let phaseTime = (clock + offset + Double(lane) * loopSeconds / Double(impulseCount))
                         .truncatingRemainder(dividingBy: loopSeconds)
                     guard phaseTime >= 0, phaseTime < travelSeconds else { continue }
                     let progress = CGFloat(phaseTime / travelSeconds)
-                    let envelope = CGFloat(sin(Double.pi * Double(progress)))
+                    let envelope = CGFloat(RidgePulseChoreography.envelope(
+                        progress: Double(progress),
+                        journeyIndex: journeyIndex
+                    ))
                     guard envelope > 0.015 else { continue }
                     impulses.append(RidgeImpulse(
-                        routeIndex: routeIndex,
+                        journeyIndex: journeyIndex,
                         progress: progress,
                         envelope: envelope,
-                        head: sample(route, at: progress),
-                        tintSeed: RidgePulseTint.seed(routeIndex: routeIndex, lane: lane)
+                        head: sample(journey, at: progress),
+                        tintSeed: RidgePulseTint.seed(journeyIndex: journeyIndex, lane: lane)
                     ))
                 }
             }
@@ -2180,24 +2179,33 @@ private struct HoveringCrunchingBrainOverlay: View {
         }
 
         // 4. Bright impulses: a soft luminous tail that thins toward the head, then a white-hot core
-        //    and halo. Each blob drifts gently through the cool pulse palette as it travels.
+        //    and halo. Each blob drifts through warm and cool notes while its glow carries a tiny
+        //    electric throb.
         for impulse in impulses {
-            let route = BrainRidgeTopology.routes[impulse.routeIndex]
+            let journey = BrainRidgeTopology.pulseJourneys[impulse.journeyIndex]
             let envelope = impulse.envelope
-            let tailLength = min(route.length * 0.26, 38.0)
+            let tailLength = min(
+                journey.length * RidgePulseChoreography.maximumTailFraction,
+                RidgePulseChoreography.maximumTailLength
+            )
+            let electric = CGFloat(RidgePulseTint.electricity(
+                clock: clock,
+                seed: impulse.tintSeed
+            ))
 
-            for step in stride(from: Self.tailSteps, through: 1, by: -1) {
-                let t = CGFloat(step) / CGFloat(Self.tailSteps)
-                let tailProgress = impulse.progress - (tailLength * t) / route.length
+            for step in stride(from: RidgePulseChoreography.tailSteps, through: 1, by: -1) {
+                let t = CGFloat(step) / CGFloat(RidgePulseChoreography.tailSteps)
+                let tailProgress = impulse.progress - (tailLength * t) / journey.length
                 guard tailProgress > 0 else { continue }
                 let tailEnvelope = CGFloat(sin(Double.pi * Double(tailProgress)))
                 let remaining = 1 - t
                 let tailAlpha = envelope * tailEnvelope
                     * remaining * remaining
-                    * (0.46 + 0.10 * pulse)
-                let tailRadius = (0.42 + 0.88 * remaining) * (0.88 + 0.16 * pulse)
+                    * (0.46 + 0.10 * pulse + 0.05 * electric)
+                let tailRadius = (0.42 + 0.88 * remaining)
+                    * (0.88 + 0.16 * pulse + 0.05 * electric)
                 context.fill(
-                    circle(at: mapped(sample(route, at: tailProgress)), radius: tailRadius),
+                    circle(at: mapped(sample(journey, at: tailProgress)), radius: tailRadius),
                     with: .color(RidgePulseTint.halo(
                         progress: Double(tailProgress),
                         seed: impulse.tintSeed,
@@ -2207,13 +2215,13 @@ private struct HoveringCrunchingBrainOverlay: View {
             }
 
             let head = mapped(impulse.head)
-            let headRadius = 1.35 + 0.28 * pulse
+            let headRadius = 1.35 + 0.28 * pulse + 0.05 * electric
             context.fill(
-                circle(at: head, radius: headRadius * (5.2 - 0.6 * pulse)),
+                circle(at: head, radius: headRadius * (5.2 - 0.6 * pulse + 0.35 * electric)),
                 with: .color(RidgePulseTint.halo(
                     progress: Double(impulse.progress),
                     seed: impulse.tintSeed,
-                    opacity: Double(envelope) * (0.10 + 0.08 * Double(pulse))
+                    opacity: Double(envelope) * (0.10 + 0.08 * Double(pulse) + 0.03 * Double(electric))
                 ))
             )
             context.fill(
@@ -2221,7 +2229,7 @@ private struct HoveringCrunchingBrainOverlay: View {
                 with: .color(RidgePulseTint.halo(
                     progress: Double(impulse.progress),
                     seed: impulse.tintSeed,
-                    opacity: Double(envelope) * (0.24 + 0.10 * Double(pulse))
+                    opacity: Double(envelope) * (0.24 + 0.10 * Double(pulse) + 0.035 * Double(electric))
                 ))
             )
             context.fill(
@@ -2229,7 +2237,7 @@ private struct HoveringCrunchingBrainOverlay: View {
                 with: .color(RidgePulseTint.core(
                     progress: Double(impulse.progress),
                     seed: impulse.tintSeed,
-                    opacity: Double(envelope) * (0.84 + 0.10 * Double(pulse))
+                    opacity: Double(envelope) * (0.84 + 0.10 * Double(pulse) + 0.03 * Double(electric))
                 ))
             )
         }
