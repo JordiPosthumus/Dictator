@@ -1949,6 +1949,7 @@ private struct RidgeImpulse {
     let progress: CGFloat
     let envelope: CGFloat
     let head: CGPoint
+    let tintSeed: Double
 }
 
 /// Translucent, darker, box-bounded "Visual Intelligence" Neural Cortex overlay.
@@ -2130,7 +2131,8 @@ private struct HoveringCrunchingBrainOverlay: View {
                         routeIndex: routeIndex,
                         progress: progress,
                         envelope: envelope,
-                        head: sample(route, at: progress)
+                        head: sample(route, at: progress),
+                        tintSeed: RidgePulseTint.seed(routeIndex: routeIndex, lane: lane)
                     ))
                 }
             }
@@ -2177,7 +2179,8 @@ private struct HoveringCrunchingBrainOverlay: View {
             )
         }
 
-        // 4. Bright impulses: a soft luminous tail that thins toward the head, then a white-hot core and halo.
+        // 4. Bright impulses: a soft luminous tail that thins toward the head, then a white-hot core
+        //    and halo. Each blob drifts gently through the cool pulse palette as it travels.
         for impulse in impulses {
             let route = BrainRidgeTopology.routes[impulse.routeIndex]
             let envelope = impulse.envelope
@@ -2195,7 +2198,11 @@ private struct HoveringCrunchingBrainOverlay: View {
                 let tailRadius = (0.42 + 0.88 * remaining) * (0.88 + 0.16 * pulse)
                 context.fill(
                     circle(at: mapped(sample(route, at: tailProgress)), radius: tailRadius),
-                    with: .color(cyan.opacity(Double(tailAlpha)))
+                    with: .color(RidgePulseTint.halo(
+                        progress: Double(tailProgress),
+                        seed: impulse.tintSeed,
+                        opacity: Double(tailAlpha)
+                    ))
                 )
             }
 
@@ -2203,15 +2210,27 @@ private struct HoveringCrunchingBrainOverlay: View {
             let headRadius = 1.35 + 0.28 * pulse
             context.fill(
                 circle(at: head, radius: headRadius * (5.2 - 0.6 * pulse)),
-                with: .color(cyan.opacity(Double(envelope) * (0.10 + 0.08 * Double(pulse))))
+                with: .color(RidgePulseTint.halo(
+                    progress: Double(impulse.progress),
+                    seed: impulse.tintSeed,
+                    opacity: Double(envelope) * (0.10 + 0.08 * Double(pulse))
+                ))
             )
             context.fill(
                 circle(at: head, radius: headRadius * 2.4),
-                with: .color(cyan.opacity(Double(envelope) * (0.24 + 0.10 * Double(pulse))))
+                with: .color(RidgePulseTint.halo(
+                    progress: Double(impulse.progress),
+                    seed: impulse.tintSeed,
+                    opacity: Double(envelope) * (0.24 + 0.10 * Double(pulse))
+                ))
             )
             context.fill(
                 circle(at: head, radius: headRadius * 0.92),
-                with: .color(impulseCore.opacity(Double(envelope) * (0.84 + 0.10 * Double(pulse))))
+                with: .color(RidgePulseTint.core(
+                    progress: Double(impulse.progress),
+                    seed: impulse.tintSeed,
+                    opacity: Double(envelope) * (0.84 + 0.10 * Double(pulse))
+                ))
             )
         }
     }
