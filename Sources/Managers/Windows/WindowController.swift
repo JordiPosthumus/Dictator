@@ -57,6 +57,10 @@ internal class WindowController {
     /// Show live recording feedback without taking keyboard focus from the user's app.
     func showRecordingIndicator(_ window: NSWindow) {
         guard !isTestEnvironment else { return }
+        CockpitHelpPresenter.shared.hideAll()
+        // Sample the window the user is dictating into before the HUD covers it. The target is
+        // still frontmost here; later layout updates reuse this anchor so the HUD stays put.
+        RecorderPlacementStore.beginSessionForFrontmostTarget()
         storePreviousApp()
         centerRecordingWindow(window)
         window.level = .modalPanel
@@ -68,12 +72,18 @@ internal class WindowController {
     }
 
     func centerRecordingWindow(_ window: NSWindow) {
+        if let placement = RecorderPlacementStore.active {
+            window.setFrame(placement.frame(for: window.frame.size), display: true)
+            return
+        }
         guard let screen = Self.recordingScreen() else { return }
         window.setFrame(RecorderWindowGeometry.centered(size: window.frame.size, on: screen.frame), display: true)
     }
 
     private func hideWindow(_ window: NSWindow, completion: (() -> Void)? = nil) {
         window.orderOut(nil)
+        CockpitHelpPresenter.shared.hideAll()
+        RecorderPlacementStore.endSession()
         restoreFocusToPreviousApp(completion: completion)
     }
     
@@ -84,6 +94,8 @@ internal class WindowController {
             return
         }
         
+        CockpitHelpPresenter.shared.hideAll()
+        RecorderPlacementStore.beginSessionForFrontmostTarget()
         centerRecordingWindow(window)
 
         // Remember the currently active app before showing our window

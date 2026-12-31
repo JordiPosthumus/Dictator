@@ -37,8 +37,13 @@ internal extension ContentView {
 
     func updateRecordingWindowSize() {
         guard let window = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }) else { return }
-        let display = window.screen ?? WindowController.recordingScreen()
-        let available = display?.visibleFrame.size ?? TranscriptPresentation.defaultAvailableSize
+        let currentDisplay = window.screen ?? WindowController.recordingScreen()
+        let placement = RecorderPlacementStore.active
+        // A fixed placement anchor chooses both the target display and the layout budget, so a
+        // multi-display setup cannot compute the layout for one screen and draw it on another.
+        let available = placement?.display.visibleFrame.size
+            ?? currentDisplay?.visibleFrame.size
+            ?? TranscriptPresentation.defaultAvailableSize
         transcriptAvailableSize = available
         let activeText = isEditingTranscript
             ? editableTranscript
@@ -53,8 +58,13 @@ internal extension ContentView {
             available: available
         )
         let size = computed.size
-        let screen = display?.frame ?? window.frame
-        let frame = RecorderWindowGeometry.centered(size: size, on: screen)
+        let frame: CGRect
+        if let placement {
+            frame = placement.frame(for: size)
+        } else {
+            let screen = currentDisplay?.frame ?? window.frame
+            frame = RecorderWindowGeometry.centered(size: size, on: screen)
+        }
         if abs(window.frame.origin.x - frame.origin.x) > 0.5
             || abs(window.frame.origin.y - frame.origin.y) > 0.5
             || abs(window.frame.size.width - frame.size.width) > 0.5
@@ -114,6 +124,8 @@ internal extension ContentView {
             window.orderOut(nil)
             window.alphaValue = 1.0
         }
+        CockpitHelpPresenter.shared.hideAll()
+        RecorderPlacementStore.endSession()
         if ownedFocus {
             NotificationCenter.default.post(name: .restoreFocusToPreviousApp, object: nil)
         }

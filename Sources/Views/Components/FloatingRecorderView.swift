@@ -20,6 +20,14 @@ private struct CoAuthorWorkspaceFrameReader: View {
     }
 }
 
+private struct CockpitSwitchFrameKey: PreferenceKey {
+    static var defaultValue: [CockpitControl: CGRect] = [:]
+
+    static func reduce(value: inout [CockpitControl: CGRect], nextValue: () -> [CockpitControl: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
 /// Retrofuturistic HAL-9000-inspired Dictator HUD:
 /// - Live 60-FPS HAL 9000 optical camera lens reacting to 3-band voice physics, camera-shutter blinks on `VISION` snapshots,
 ///   and rotating optical reticle rings driven by live LLM token throughput (`tok/s`).
@@ -59,6 +67,11 @@ internal struct FloatingRecorderView: View {
     var memoryEnabled = true
     var autoModeEnabled = true
     var suggestEnabled = true
+    var memoryWindowMinutes = AppDefaults.defaultStargateWindowMinutes
+    var memoryHistoryTurns = AppDefaults.defaultStargateHistoryTurns
+    var memoryIncludesCrossApp = false
+    var memoryIncludesFieldDraft = true
+    var autoMinimumWords = 5
     var dictatorDirective: DictatorDirective? = nil
     var visionShutterCounter: Int = 0
     var isReasoningExpanded = false
@@ -315,6 +328,11 @@ internal struct FloatingRecorderView: View {
             memoryEnabled: memoryEnabled,
             autoModeEnabled: autoModeEnabled,
             suggestEnabled: suggestEnabled,
+            memoryWindowMinutes: memoryWindowMinutes,
+            memoryHistoryTurns: memoryHistoryTurns,
+            memoryIncludesCrossApp: memoryIncludesCrossApp,
+            memoryIncludesFieldDraft: memoryIncludesFieldDraft,
+            autoMinimumWords: autoMinimumWords,
             fillsHeight: coAuthorCardTopInset != nil,
             onToggleVision: onToggleVision,
             onToggleMemory: onToggleMemory,
@@ -1480,6 +1498,11 @@ private struct HAL9000CockpitPanel: View {
     let memoryEnabled: Bool
     let autoModeEnabled: Bool
     let suggestEnabled: Bool
+    let memoryWindowMinutes: Int
+    let memoryHistoryTurns: Int
+    let memoryIncludesCrossApp: Bool
+    let memoryIncludesFieldDraft: Bool
+    let autoMinimumWords: Int
     let fillsHeight: Bool
     let onToggleVision: (() -> Void)?
     let onToggleMemory: (() -> Void)?
@@ -1490,6 +1513,13 @@ private struct HAL9000CockpitPanel: View {
     private let emerald = Color(red: 0.24, green: 0.88, blue: 0.56)
     private let electricCyan = Color(red: 0.30, green: 0.92, blue: 1.0)
     private let ideaLavender = Color(red: 0.74, green: 0.64, blue: 1.0)
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var switchFrames: [CockpitControl: CGRect] = [:]
+    @State private var hoveredControl: CockpitControl?
+    @State private var visibleHelp: CockpitControl?
+    @State private var helpShowTask: Task<Void, Never>?
+    @State private var helpHideTask: Task<Void, Never>?
 
     var body: some View {
         Group {
@@ -1518,6 +1548,21 @@ private struct HAL9000CockpitPanel: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(electricCyan.opacity(0.16), lineWidth: 0.85)
         )
+        .background(
+            CockpitHelpAnchorView(
+                content: visibleHelpContent,
+                switchFrame: visibleHelpSwitchFrame
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+        )
+        .coordinateSpace(name: CockpitHelpLayout.coordinateSpace)
+        .onPreferenceChange(CockpitSwitchFrameKey.self) { frames in
+            switchFrames = frames
+        }
+        .onDisappear {
+            cancelHelp()
+        }
     }
 
     /// Full-height cockpit: the eye is centered in the clear region between the panel's top
@@ -1546,43 +1591,39 @@ private struct HAL9000CockpitPanel: View {
             let visionNeedsPerm = visionEnabled && !visionPermissionGranted
             let visionActuallyActive = visionEnabled && visionPermissionGranted
             cockpitSwitch(
+                control: .vision,
                 label: (visionActuallyActive && visionMuted) ? "MUTE" : "VISION",
                 icon: visionNeedsPerm ? "exclamationmark.triangle.fill" : (visionActuallyActive && visionMuted ? "eye.slash.fill" : "camera.aperture"),
                 isOn: visionActuallyActive,
                 warningLit: visionNeedsPerm,
                 accent: (visionNeedsPerm || visionMuted) ? amber : electricCyan,
-                helpText: visionNeedsPerm
-                    ? "VISION is off until Screen Recording is allowed — click to open Screen Recording Settings"
-                    : (visionMuted
-                        ? "Vision auto-muted for sensitive/chat window"
-                        : "VISION: Snap active window in RAM for visual context"),
                 action: onToggleVision
             )
 
             cockpitSwitch(
+                control: .memory,
                 label: "MEMORY",
                 icon: "brain.head.profile",
                 isOn: memoryEnabled,
                 accent: emerald,
-                helpText: "MEMORY: Include target-grouped recent workspace history & cursor text",
                 action: onToggleMemory
             )
 
             cockpitSwitch(
+                control: .auto,
                 label: "AUTO",
                 icon: "bolt.fill",
                 isOn: autoModeEnabled,
                 accent: amber,
-                helpText: "AUTO: Automatically stream Refined option while keeping Raw on clipboard",
                 action: onToggleAutoMode
             )
 
             cockpitSwitch(
+                control: .suggest,
                 label: "SUGGEST",
                 icon: "lightbulb.fill",
                 isOn: suggestEnabled,
                 accent: ideaLavender,
-                helpText: "SUGGEST: Let Dictator add one high-value idea or detail when it clearly improves the message. Off = polish only.",
                 action: onToggleSuggest
             )
         }
@@ -1618,16 +1659,87 @@ private struct HAL9000CockpitPanel: View {
         }
     }
 
+    private var helpState: CockpitHelpBuilder.State {
+        CockpitHelpBuilder.State(
+            visionEnabled: visionEnabled,
+            visionPermissionGranted: visionPermissionGranted,
+            visionMutedForTarget: visionMuted,
+            memoryEnabled: memoryEnabled,
+            memoryWindowMinutes: memoryWindowMinutes,
+            memoryHistoryTurns: memoryHistoryTurns,
+            memoryIncludesCrossApp: memoryIncludesCrossApp,
+            memoryIncludesFieldDraft: memoryIncludesFieldDraft,
+            autoModeEnabled: autoModeEnabled,
+            autoMinimumWords: autoMinimumWords,
+            suggestEnabled: suggestEnabled
+        )
+    }
+
+    private var visibleHelpContent: CockpitHelpContent? {
+        guard let visibleHelp else { return nil }
+        return CockpitHelpBuilder.content(for: visibleHelp, state: helpState)
+    }
+
+    private var visibleHelpSwitchFrame: CGRect {
+        guard let visibleHelp else { return .zero }
+        return switchFrames[visibleHelp] ?? .zero
+    }
+
+    private func setHover(_ hovering: Bool, for control: CockpitControl) {
+        if hovering {
+            hoveredControl = control
+            helpHideTask?.cancel()
+            helpHideTask = nil
+            if visibleHelp != nil {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.12)) {
+                    visibleHelp = control
+                }
+                return
+            }
+            helpShowTask?.cancel()
+            helpShowTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 320_000_000)
+                guard !Task.isCancelled, hoveredControl == control else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.14)) {
+                    visibleHelp = control
+                }
+            }
+        } else if hoveredControl == control {
+            hoveredControl = nil
+            helpShowTask?.cancel()
+            helpShowTask = nil
+            helpHideTask?.cancel()
+            helpHideTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 110_000_000)
+                guard !Task.isCancelled, hoveredControl == nil else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.10)) {
+                    visibleHelp = nil
+                }
+            }
+        }
+    }
+
+    private func cancelHelp() {
+        helpShowTask?.cancel()
+        helpHideTask?.cancel()
+        helpShowTask = nil
+        helpHideTask = nil
+        hoveredControl = nil
+        visibleHelp = nil
+        CockpitHelpPresenter.shared.hideAll()
+    }
+
     private func cockpitSwitch(
+        control: CockpitControl,
         label: String,
         icon: String,
         isOn: Bool,
         warningLit: Bool = false,
         accent: Color,
-        helpText: String,
         action: (() -> Void)?
     ) -> some View {
-        Button {
+        let help = CockpitHelpBuilder.content(for: control, state: helpState)
+        return Button {
             action?()
         } label: {
             VStack(spacing: 3) {
@@ -1657,7 +1769,21 @@ private struct HAL9000CockpitPanel: View {
             )
         }
         .buttonStyle(.plain)
-        .help(helpText)
+        .onHover { hovering in
+            setHover(hovering, for: control)
+        }
+        .accessibilityLabel(help.title)
+        .accessibilityValue(help.status)
+        .accessibilityHint(help.accessibilityHint)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: CockpitSwitchFrameKey.self,
+                    value: [control: proxy.frame(in: .named(CockpitHelpLayout.coordinateSpace))]
+                )
+            }
+            .allowsHitTesting(false)
+        )
     }
 
 }

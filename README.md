@@ -136,6 +136,25 @@ Right underneath the optical eye sit four physical-feeling toggles so you always
 | **`AUTO`** | Automatically refines dictations of 5+ words in the background (`AMBIENT` mode outputs `[NOTE: NO_CHANGE]` when a short phrase is already crisp). | Flick off anytime to run in **Manual Summon** mode — pure local speech by default, double-tap **`⌘⌘`** only when you want the super-helper to elevate a prompt. A “Dear Dictator” note or brief always runs, whatever this switch says. |
 | **`SUGGEST`** | Lets Dictator add **one** high-value thing when it clearly makes the message better: the concrete file, error, or option behind a vague *“that”*, numbered questions so none get skipped, or one genuinely useful detail. | On by default and remembered. Never used for nagging, disclaimers, or filler. Flick it off for pure Gear 1 polish, even on big blank-slate asks or drafts. |
 
+### Hover Cards That Tell You the Whole Story
+
+Hover any switch for a live card that shows its current state, explains exactly what clicking changes, and calls out the relevant privacy or scope guardrail. The aircraft-grade copy is wired to the same settings that drive the switches: MEMORY reports your actual turn/time depth and whether cross-app memory or cursor capture is on; VISION distinguishes **ON**, **OFF**, **NEEDS PERMISSION**, and **AUTO-MUTED**; AUTO reports its current word threshold and what happens to Raw; SUGGEST spells out the one-addition rule and Gear 1 polish-only override. The card lives in a click-through tooltip window above the HUD, so reading it never steals keyboard focus or blocks a click, and VoiceOver knows the same explanation for each switch.
+
+<p align="center">
+  <img src="assets/ui-9-cockpit-tooltip.png" alt="Cockpit tooltip — hovering MEMORY shows its live ON state, current 40-turn/3-hour depth, workspace scoping, cursor capture, and click action" width="100%" />
+</p>
+
+### Dictator Moves Out of Your Way
+
+Dictator no longer always pops up dead center. When a HUD presentation starts, it samples the focused window's on-screen bounds and puts the HUD on the opposite side of that target's display:
+
+- **Window on the right half** → HUD hugs the display's left edge.
+- **Window on the left half** → HUD hugs the display's right edge.
+- **Dead-center or full-width window, or no usable bounds** → keeps the familiar centered placement.
+- **Multi-display** → the window's display (the one showing most of it) is used, including displays with negative coordinates. The HUD stays inside that display's usable frame, so menu bar and Dock are respected.
+
+The position is sampled once when the HUD opens and reused for listening, streaming, refinement, and the final cards, so the HUD does not hop around as it resizes. It reads window geometry only (no extra permission and nothing persisted). This is deliberately a simple side-of-window heuristic, not text-collision detection: a window spanning most of the screen, or one positioned almost dead-center, can still overlap part of the HUD. For off-center windows, the HUD chooses the far edge opposite the window's center.
+
 ---
 
 ## Quick Start (macOS 14+ on Apple Silicon)
