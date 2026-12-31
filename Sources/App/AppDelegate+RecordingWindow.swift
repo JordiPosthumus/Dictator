@@ -217,7 +217,59 @@ internal extension AppDelegate {
             proofWindow.hasShadow = true
 
             var capturedFiles: [String] = []
-            for (fname, rawRef, activeTxt, phase) in cases {
+            // README showcase for "Dear Dictator": a trailing note (edit mode) and a leading brief (draft mode).
+            let noteMessage = "Can you look at the memory cap, make the brain sparks a bit calmer, and push the branch when you're done."
+            let noteResult = """
+            Hey, can you take care of a few things for me?
+
+            1. Look at the memory cap.
+            2. Make the brain sparks a bit calmer.
+            3. Push the branch when you're done.
+
+            Thanks, appreciate it!
+            """
+            let draftBrief = "write Max a short email saying the demo moves to Friday at 2 and ask if that still works for him, keep it friendly"
+            let draftResult = """
+            Hi Max,
+
+            Quick heads-up: the demo is moving to Friday at 2. Does that still work for you?
+
+            Cheers,
+            """
+            func showcaseReady(note: String, text: String, latency: Double) -> StargateHUDPhase {
+                .ready(
+                    model: "deepseek-v4.1-flash",
+                    nodeHeader: "local-node-1",
+                    latencySeconds: latency,
+                    tokensPerSecond: 121,
+                    promptTokens: 1640,
+                    cachedPromptTokens: 1280,
+                    visionSnapshotKB: 109,
+                    note: note,
+                    upgradedText: text,
+                    reasoningTrace: "Following the speaker's note to Dictator.",
+                    activeChoice: .upgraded,
+                    flightLogID: UUID()
+                )
+            }
+            let allCases: [(String, String, String, StargateHUDPhase, DictatorDirective?)] =
+                cases.map { ($0.0, $0.1, $0.2, $0.3, nil) } + [
+                    (
+                        "ui-7-dear-dictator-note.png",
+                        noteMessage,
+                        noteResult,
+                        showcaseReady(note: "Gear 2 · Numbered list, warm tone", text: noteResult, latency: 3.4),
+                        DictatorDirective(mode: .edit, instructions: "turn this into a numbered list and keep it warm.")
+                    ),
+                    (
+                        "ui-8-dear-dictator-draft.png",
+                        draftBrief,
+                        draftResult,
+                        showcaseReady(note: "Draft · Friendly reschedule note to Max", text: draftResult, latency: 1.4),
+                        DictatorDirective(mode: .draft, instructions: draftBrief)
+                    )
+                ]
+            for (fname, rawRef, activeTxt, phase, directive) in allCases {
                 let layout = StargateHUDLayoutHelper.computeLayout(
                     transcript: activeTxt,
                     rawReferenceText: rawRef,
@@ -238,6 +290,8 @@ internal extension AppDelegate {
                     visionPermissionGranted: true,
                     memoryEnabled: true,
                     autoModeEnabled: true,
+                    suggestEnabled: true,
+                    dictatorDirective: directive,
                     onPrimaryAction: {},
                     onDismiss: {},
                     onBeginEdit: {},
