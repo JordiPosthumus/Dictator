@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  Talk to it like a colleague: end a dictation with <strong>“Dear Dictator, …”</strong> to steer the rewrite, or start with it and Dictator drafts the whole message for you.
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Platform-macOS%2014%2B%20(Apple%20Silicon)-0d9488?style=flat-square" alt="macOS 14+ Apple Silicon" />
   <img src="https://img.shields.io/badge/Speech-mlx--swift%20Metal%20(Zero%20Python)-0284c7?style=flat-square" alt="mlx-swift Metal" />
   <img src="https://img.shields.io/badge/Co--Pilot-Local%20AI%20%2F%20OpenAI--Compatible-10b981?style=flat-square" alt="Local AI First" />
@@ -24,6 +28,32 @@ Most voice apps stop at dumping raw speech-to-text onto your clipboard — or wo
 **Dictator** is built around a completely different philosophy: **a super-intelligent co-pilot and productivity booster with near-zero mental burden.**
 
 Speak at full conversational speed — think out loud, backtrack mid-sentence, rattle off multi-part engineering prompts, and keep your natural warmth, humor, and upbeat camaraderie. Dictator transcribes your voice locally on Apple Silicon Metal in milliseconds, puts **Raw** on your clipboard immediately so you never wait, and simultaneously streams a **✦ Processed** upgrade beside it that sharpens structure and clarity **without ever stripping your human voice**.
+
+---
+
+## ✉ Dear Dictator: Talk to Your Co-Pilot
+
+Sometimes you know exactly how you want a message improved, or you would rather not write it at all. Just say so, out loud, in the same breath. Anything you address to **“Dear Dictator”** goes to Dictator, never to the person or AI you are writing to.
+
+| Where you say it | What happens | Example |
+| :--- | :--- | :--- |
+| **At the end** → *edit mode* | Everything before the note is your message. The note tells Dictator how to improve it, and it takes priority over Dictator's own judgement. | *“Can you look at the memory cap, calm the sparks down, and push the branch. **Dear Dictator, turn this into a numbered list and keep it warm.**”* |
+| **At the start** → *draft mode* | The whole dictation is a brief. Dictator writes the complete message from scratch, in your voice, addressed to whoever you are talking to. | *“**Dear Dictator, write Max a short email** saying the demo moves to Friday at 2 and ask if that still works.”* |
+
+A few things are guaranteed:
+
+- **Your note is never pasted.** It is split off inside the app the instant you release the key, before anything reaches the clipboard, and it is never saved to history or memory.
+- **Your brief is never pasted either.** In draft mode Dictator leaves your clipboard untouched until the draft is ready. The left card reads **YOUR BRIEF · NOT PASTED** and the thermometer reads **DRAFT**.
+- **Questions stay questions.** A brief that says *“ask the agent why the benchmark fails”* produces that question for the agent. Dictator never answers it on the agent's behalf.
+- **You can see it was heard.** An amber **✉ Dear Dictator** tag shows your note on the result.
+- Small speech-to-text slips are fine (*“Dear dictator,”*, *“Dear, Dictator:”*). A passing mention mid-sentence is ignored.
+
+<p align="center">
+  <img src="assets/ui-7-dear-dictator-note.png" alt="Dear Dictator edit mode — a trailing note turns the message into a warm numbered list" width="100%" />
+</p>
+<p align="center">
+  <img src="assets/ui-8-dear-dictator-draft.png" alt="Dear Dictator draft mode — a spoken brief becomes a finished email while the brief itself is never pasted" width="100%" />
+</p>
 
 ---
 
@@ -46,15 +76,15 @@ Dictator was designed first and foremost to pair **100% local on-device speech**
 
 1. **Hold Right `⌘` and Talk:** Words stream live while the HAL 9000 ruby optical iris pulses with your real 3-band voice spectrum.
 2. **Release Right `⌘` (Zero Wait):** Your **Raw** transcript is copied to your clipboard the instant you let go. Want raw text with zero delay? Hit **`⌘V`** immediately — Dictator pastes and vanishes in `110 ms`, cancelling any unneeded LLM work.
-3. **Ridge-Routed Brain → Side-by-Side Choice + Spiciness Thermometer:** While your model reasons, a calm neural brain flows along continuous ridges traced from the glyph's fold structure inside the right card (locking window height so fast thinking tokens never jerk your screen), with each travelling pulse drifting through mint, cyan, periwinkle, and a few warm coral and amber accents. Pulses from the short inner folds continue around longer outer ridges with a gentle electric shimmer. The full-height eye cockpit centers the optical iris between the panel top and the `VISION · MEMORY · AUTO` switches. The instant it finishes, **Raw** and **✦ Processed** sit side by side inside a consistent `1080 pt` dual-card cockpit with a vertical **Spiciness Thermometer** dead-center between them — **Emerald Green (`NO EDITS`)**, **Calm Sky-Blue (`MODEST`)**, or **Red (`🔥 SPICY`)** — so you know in `0.1 s` whether it made minor polish or a major expansion worth reading before you hit **`⌘V`**.
+3. **Living Neural Brain → Side-by-Side Choice + Spiciness Thermometer:** While your model reasons, a translucent neural brain comes alive inside the right card (locking window height so fast thinking tokens never jerk your screen). Impulses fire at irregular, word-driven moments along ridges traced from the glyph's folds, surge in speed, split at junctions or flow straight through them into the next ridge, and drift through mint, cyan, periwinkle, coral, and amber. Junctions swell with a soft afterglow as they fire, and tiny electric sparks crackle off them, so no two thinking sessions ever look the same. The full-height eye cockpit centers the optical iris above the `VISION · MEMORY · AUTO · SUGGEST` switches. The instant it finishes, **Raw** and **✦ Processed** sit side by side inside a consistent `1080 pt` dual-card cockpit with a vertical **Spiciness Thermometer** dead-center between them — **Emerald Green (`NO EDITS`)**, **Calm Sky-Blue (`MODEST`)**, or **Red (`🔥 SPICY`)** — so you know in `0.1 s` whether it made minor polish or a major expansion worth reading before you hit **`⌘V`**.
 4. **Double-Tap `⌘⌘` Anytime to Swap:** Want Raw after all — or want to flip back to Processed? Double-tap Command (**`[⌘][⌘] Swap`**) as many times as you like to toggle the glowing armed card, then hit **`⌘V`** to paste and auto-hide.
 5. **Fix Once, Remember Forever (`✎` → `+ Remember`):** Click `✎` on either card to tweak a proper noun inline; Dictator spots the correction and offers a 1-click **`+ Remember`** dictionary rule so both local speech post-processing and your LLM co-pilot nail the spelling from then on.
 
 ### Dictator in Action
 
-**1. Instant Raw Clipboard + Ridge-Routed Visual Intelligence Thinking (`118 tok/s`)** — Your raw words are armed for `⌘V` the millisecond you release Right `⌘`, while a ridge-routed neural brain and readable thought stream crunch away beside it:
+**1. Instant Raw Clipboard + Living Neural Brain (`118 tok/s`)** — Your raw words are armed for `⌘V` the millisecond you release Right `⌘`, while impulses, junction flashes, and sparks race across the neural brain beside a readable thought stream:
 <p align="center">
-  <img src="assets/ui-1-thinking-cortex.png" alt="Dictator Thinking — Raw Armed on Left, Ridge-Routed Neural Brain on Right" width="100%" />
+  <img src="assets/ui-1-thinking-cortex.png" alt="Dictator Thinking — Raw Armed on Left, Living Neural Brain on Right" width="100%" />
 </p>
 
 **2. Calm Sky-Blue `MODEST` Polish (Gear 2 Co-Pilot)** — Grounds misheard technical shorthand from your active window (`csm 1000000000` → `CSM 1B`) while keeping your upbeat voice intact:
@@ -87,22 +117,23 @@ A quiet **Dictator Input** button sits at the top of the HUD while Stargate work
 
 Dictator adapts automatically to *who* you are talking to and *what* you are trying to build — keeping your natural warmth and candor intact with zero corporate fluff or preachy QA boilerplate:
 
-- **Target Recipient Gate:** Writing to a human (`Mail`, `Messages`, `Slack`, `Discord`, `Notes`, social posts)? Dictator stays strictly in clean first-person prose polish. Talking to an AI coding agent or terminal (`Antigravity`, `Cursor`, `Claude`, `Windsurf`, `Zed`, `Xcode`, `Ghostty`, `iTerm2`)? Dictator engages its 3-Gear engine:
-  - **Gear 1 — Cruise (`NO EDITS` / `MODEST`):** Direct replies, UI/design feedback, status checks, and clear asks get crisp typo/rhythm cleanup with zero added sentences.
+- **Target Recipient Gate (AI-first):** Dictator assumes you are talking to an AI unless it is clearly a person or a document. Email, personal messaging, human conversations in Slack or Discord, notes, documents, and social posts get clean first-person prose polish. Everything else, including Claude, Gemini, ChatGPT, or DeepSeek open in a browser, plus agent apps, IDEs, and terminals (`Antigravity`, `Cursor`, `Claude`, `Windsurf`, `Zed`, `Xcode`, `Ghostty`, `iTerm2`), engages the 3-Gear engine:
+  - **Gear 1 — Cruise (`NO EDITS` / `MODEST`):** Direct replies, UI/design feedback, status checks, and clear asks get crisp cleanup. Length follows clarity: never padded, never forced shorter.
   - **Gear 2 — Co-Pilot (`MODEST`):** Rapid-fire multi-part requests and screen-dependent shorthand (*"option 2"*, *"that error"*) get grounded from your active window and structured cleanly without unrequested lectures.
   - **Gear 3 — Launchpad (`🔥 SPICY`):** Blank-slate kickoffs (a new app, game, or fresh uncharted concept) keep your excited hook front and center, flesh out the core product/UX pillars that make a `v1` shine, and close by asking the agent for a concise **1–2 question interactive `grill-me`** on open design forks before writing piles of code.
 
 ---
 
-## Three Cockpit Switches (`VISION · MEMORY · AUTO`)
+## Four Cockpit Switches (`VISION · MEMORY · AUTO · SUGGEST`)
 
-Right underneath the optical eye sit three physical-feeling toggles so you always see — and control — exactly what context is active without digging through menus:
+Right underneath the optical eye sit four physical-feeling toggles so you always see — and control — exactly what context is active without digging through menus:
 
 | Switch | What It Does | Privacy & Efficiency Guardrails |
 | :--- | :--- | :--- |
 | **`VISION`** | Attaches a crisp snapshot of your active window (`ScreenCaptureKit`, downscaled to `<= 1344 px` JPEG) matched by frontmost OS `windowID`, with split-pane air-gapping so adjacent unfocused panes are ignored. | **RAM-only** (never written to disk). Auto-mutes on password managers, secure fields, `.env` / key files, personal chats, and Private/Incognito or unverified browser windows. Falls back cleanly to text-only if a model is non-vision. |
 | **`MEMORY`** | Keeps a rolling thread of your recent dictations so multi-turn trains of thought compound effortlessly. Defaults to **45 minutes and 12 turns**, configurable in **Dashboard → Tuning** up to **6 hours and 40 turns** for fast local models. | Air-gapped per session (**conversation title + OS `windowID`**) inside **Current App / Workspace Only** by default so concurrent threads in the same repo never cross-pollute. Uses **immutable `[HH:mm:ss]` prefixes** + 15-minute quantized epochs for **70%+ 256-token KV prefix cache hits** on vLLM / Stargate. Raising the turn limit also raises the history word budget. |
-| **`AUTO`** | Automatically refines dictations of 5+ words in the background (`AMBIENT` mode outputs `[NOTE: NO_CHANGE]` when a short phrase is already crisp). | Flick off anytime to run in **Manual Summon** mode — pure local speech by default, double-tap **`⌘⌘`** only when you want the super-helper to elevate a prompt. |
+| **`AUTO`** | Automatically refines dictations of 5+ words in the background (`AMBIENT` mode outputs `[NOTE: NO_CHANGE]` when a short phrase is already crisp). | Flick off anytime to run in **Manual Summon** mode — pure local speech by default, double-tap **`⌘⌘`** only when you want the super-helper to elevate a prompt. A “Dear Dictator” note or brief always runs, whatever this switch says. |
+| **`SUGGEST`** | Lets Dictator add **one** high-value thing when it clearly makes the message better: the concrete file, error, or option behind a vague *“that”*, numbered questions so none get skipped, or one genuinely useful detail. | On by default and remembered. Never used for nagging, disclaimers, or filler. Flick it off for pure polish. |
 
 ---
 
