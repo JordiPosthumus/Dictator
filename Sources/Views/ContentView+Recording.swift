@@ -105,14 +105,25 @@ internal extension ContentView {
                     ? SpokenNumberNormalizer.normalize(rawText)
                     : rawText
                 let dictResult = CustomDictionaryStore.shared.apply(to: numberFormatted)
-                let text = dictResult.text
+                // "Dear Dictator" notes and briefs are split off here, before anything touches the
+                // clipboard, so they can never be pasted or saved as part of the message.
+                let addressSplit = AppDefaults.stargateEnabled()
+                    ? DictatorAddressParser.split(dictResult.text)
+                    : DictatorAddressSplit(message: dictResult.text, directive: nil)
+                let text = addressSplit.message
+                let directive = addressSplit.directive
                 lastDictionaryHitCount = dictResult.appliedCount
                 let capturedTarget = await audioRecorder.resolveLastTarget()
 
-                guard TranscriptClipboard.copy(text) else {
-                    throw NSError(domain: "SpeedyWhisper.Clipboard", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not copy the transcript. Please retry."])
+                if directive?.mode == .draft {
+                    // A spoken brief is not a message: leave the clipboard alone until the draft is ready.
+                    transcriptPasteboardChangeCount = nil
+                } else {
+                    guard TranscriptClipboard.copy(text) else {
+                        throw NSError(domain: "SpeedyWhisper.Clipboard", code: 1, userInfo: [NSLocalizedDescriptionKey: "Could not copy the transcript. Please retry."])
+                    }
+                    transcriptPasteboardChangeCount = NSPasteboard.general.changeCount
                 }
-                transcriptPasteboardChangeCount = NSPasteboard.general.changeCount
                 if DataManager.shared.isHistoryEnabled {
                     let wordCount = text.split(whereSeparator: { $0.isWhitespace }).count
                     let record = TranscriptionRecord(
@@ -130,6 +141,7 @@ internal extension ContentView {
                 }
                 guard activeTranscriptionID == requestID else { return }
                 transcriptionStartTime = nil
+                dictatorDirective = directive
                 finishTranscription(text: text, requestID: requestID, target: capturedTarget)
             } catch is CancellationError {
                 guard activeTranscriptionID == requestID else { return }

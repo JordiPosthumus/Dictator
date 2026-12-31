@@ -58,6 +58,8 @@ internal struct FloatingRecorderView: View {
     var visionMutedForTarget = false
     var memoryEnabled = true
     var autoModeEnabled = true
+    var suggestEnabled = true
+    var dictatorDirective: DictatorDirective? = nil
     var visionShutterCounter: Int = 0
     var isReasoningExpanded = false
     var selectedBrainModel: String = AppDefaults.defaultStargateModel
@@ -81,6 +83,7 @@ internal struct FloatingRecorderView: View {
     var onToggleVision: (() -> Void)? = nil
     var onToggleMemory: (() -> Void)? = nil
     var onToggleAutoMode: (() -> Void)? = nil
+    var onToggleSuggest: (() -> Void)? = nil
     var onSelectBrainModel: ((String) -> Void)? = nil
     var onToggleReasoningExpanded: (() -> Void)? = nil
 
@@ -163,6 +166,34 @@ internal struct FloatingRecorderView: View {
         guard isComplete else { return nil }
         let rawCandidate = (rawReferenceText?.isEmpty == false) ? rawReferenceText : finalText
         return stargatePhase?.editSpiciness(rawReferenceText: rawCandidate)
+    }
+
+    private var isDraftMode: Bool {
+        dictatorDirective?.mode == .draft
+    }
+
+    /// Shows that a "Dear Dictator" note or brief was heard, and that it will not be pasted.
+    @ViewBuilder
+    private var dictatorDirectiveChip: some View {
+        if let directive = dictatorDirective {
+            let text = directive.mode == .draft
+                ? "✎ Drafting from your brief"
+                : "✉ Dear Dictator: \(directive.instructions)"
+            Text(text)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(hotAmber)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(hotAmber.opacity(0.10), in: Capsule())
+                .overlay(Capsule().stroke(hotAmber.opacity(0.30), lineWidth: 0.65))
+                .frame(maxWidth: 300, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .help(directive.mode == .draft
+                    ? "Your spoken brief (left) is never pasted. Dictator is writing the message for you."
+                    : "Your note to Dictator: \(directive.instructions)\nIt guides the rewrite and is never pasted.")
+        }
     }
 
     private func colorForSpiciness(_ spiciness: StargateEditSpiciness) -> Color {
@@ -268,10 +299,12 @@ internal struct FloatingRecorderView: View {
             visionMuted: visionMutedForTarget,
             memoryEnabled: memoryEnabled,
             autoModeEnabled: autoModeEnabled,
+            suggestEnabled: suggestEnabled,
             fillsHeight: coAuthorCardTopInset != nil,
             onToggleVision: onToggleVision,
             onToggleMemory: onToggleMemory,
-            onToggleAutoMode: onToggleAutoMode
+            onToggleAutoMode: onToggleAutoMode,
+            onToggleSuggest: onToggleSuggest
         )
 
         if let cardRect = coAuthorCardVisualRect {
@@ -372,8 +405,9 @@ internal struct FloatingRecorderView: View {
         if isComplete {
             switch stargatePhase {
             case .running:
-                return "Refining…"
+                return isDraftMode ? "Drafting…" : "Refining…"
             case .ready(_, _, _, _, _, _, _, _, _, _, let choice, _):
+                if isDraftMode { return "Draft Ready — Quick Read" }
                 if choice == .upgraded, let spice = currentEditSpiciness {
                     return spice.headerTitleWhenArmed
                 }
@@ -624,12 +658,16 @@ internal struct FloatingRecorderView: View {
     private func coAuthorWorkspaceView(phase: StargateHUDPhase) -> some View {
         let rawTextToShow = (rawReferenceText?.isEmpty == false) ? rawReferenceText! : (finalText ?? "")
         let cardHeight = coAuthorCardHeight
+        let isDraft = isDraftMode
 
         switch phase {
         case .running(_, let streamPhase, _, _, let partialText, let reasoningTrace, let tps, _):
             VStack(alignment: .leading, spacing: CoAuthorLayoutMetrics.sectionSpacing) {
-                // Keep the running bar quiet: only the optional Dictator Input affordance lives here.
+                // Keep the running bar quiet: only a Dear Dictator chip and the optional Dictator Input affordance live here.
                 HStack(spacing: 0) {
+                    if dictatorDirective != nil {
+                        dictatorDirectiveChip
+                    }
                     Spacer(minLength: 0)
                     if stargateInspection != nil {
                         dictatorInputButton
@@ -640,20 +678,22 @@ internal struct FloatingRecorderView: View {
                 // True Side-by-Side Split with Center Spiciness Thermometer Column
                 HStack(alignment: .top, spacing: 10) {
                     sideBySideTextCard(
-                        label: "RAW",
-                        statusPill: "✓ ARMED (⌘V)",
+                        label: isDraft ? "YOUR BRIEF" : "RAW",
+                        statusPill: isDraft ? "NOT PASTED" : "✓ ARMED (⌘V)",
                         text: rawTextToShow,
-                        isArmed: true,
+                        isArmed: !isDraft,
                         accent: emerald,
                         maxHeight: cardHeight,
                         onSelect: {},
-                        onEdit: { onBeginEditSpecific?(rawTextToShow) }
+                        onEdit: isDraft ? nil : { onBeginEditSpecific?(rawTextToShow) }
                     )
 
                     CenterSpicinessThermometerView(
                         spiciness: nil,
                         color: stargateCyan,
-                        cardHeight: cardHeight
+                        cardHeight: cardHeight,
+                        topTagOverride: isDraft ? "DRAFT" : nil,
+                        bottomSublabelOverride: isDraft ? "WRITING" : nil
                     )
                     .frame(width: StargateHUDLayoutHelper.centerThermometerWidth)
 
@@ -682,7 +722,7 @@ internal struct FloatingRecorderView: View {
             _
         ):
             VStack(alignment: .leading, spacing: CoAuthorLayoutMetrics.sectionSpacing) {
-                let spiciness = currentEditSpiciness ?? .modest
+                let spiciness: StargateEditSpiciness = isDraft ? .spicy : (currentEditSpiciness ?? .modest)
                 let processedAccent = colorForSpiciness(spiciness)
                 let isNoEdits = (spiciness == .noEdits)
                 thoughtProcessDisclosureBar(
@@ -693,7 +733,7 @@ internal struct FloatingRecorderView: View {
                     cachedTokens: cachedTok,
                     snapKB: snapKB,
                     note: note,
-                    showSwapButton: !isNoEdits,
+                    showSwapButton: !isNoEdits && !isDraft,
                     reasoningTrace: reasoningTrace
                 )
 
@@ -718,32 +758,36 @@ internal struct FloatingRecorderView: View {
                 // True Side-by-Side Split with Unmistakable Center Green / Amber / Red Spiciness Thermometer!
                 HStack(alignment: .top, spacing: 10) {
                     sideBySideTextCard(
-                        label: "RAW",
-                        statusPill: isNoEdits ? "IDENTICAL" : (choice == .raw ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch"),
+                        label: isDraft ? "YOUR BRIEF" : "RAW",
+                        statusPill: isDraft
+                            ? "NOT PASTED"
+                            : (isNoEdits ? "IDENTICAL" : (choice == .raw ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch")),
                         text: rawTextToShow,
-                        isArmed: !isNoEdits && choice == .raw,
+                        isArmed: !isDraft && !isNoEdits && choice == .raw,
                         accent: emerald,
                         maxHeight: cardHeight,
                         onSelect: {
-                            if !isNoEdits && choice != .raw { selectChoice(.raw) }
+                            if !isDraft && !isNoEdits && choice != .raw { selectChoice(.raw) }
                         },
-                        onEdit: { onBeginEditSpecific?(rawTextToShow) }
+                        onEdit: isDraft ? nil : { onBeginEditSpecific?(rawTextToShow) }
                     )
 
                     CenterSpicinessThermometerView(
                         spiciness: spiciness,
                         color: processedAccent,
-                        cardHeight: cardHeight
+                        cardHeight: cardHeight,
+                        topTagOverride: isDraft ? "DRAFT" : nil,
+                        bottomSublabelOverride: isDraft ? "FROM BRIEF" : nil
                     )
                     .frame(width: StargateHUDLayoutHelper.centerThermometerWidth)
 
                     sideBySideTextCard(
-                        label: "✦ PROCESSED",
-                        statusPill: (isNoEdits || choice == .upgraded) ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch",
+                        label: isDraft ? "✦ DRAFT" : "✦ PROCESSED",
+                        statusPill: (isDraft || isNoEdits || choice == .upgraded) ? "✓ WILL PASTE (⌘V)" : "⌘⌘ to switch",
                         text: upgradedText,
-                        isArmed: isNoEdits || choice == .upgraded,
+                        isArmed: isDraft || isNoEdits || choice == .upgraded,
                         accent: processedAccent,
-                        spiciness: spiciness,
+                        spiciness: isDraft ? nil : spiciness,
                         maxHeight: cardHeight,
                         onSelect: {
                             if !isNoEdits && choice != .upgraded { selectChoice(.upgraded) }
@@ -1072,6 +1116,10 @@ internal struct FloatingRecorderView: View {
                     .foregroundStyle(.white.opacity(0.72))
                     .lineLimit(1)
                     .truncationMode(.tail)
+            }
+
+            if dictatorDirective != nil {
+                dictatorDirectiveChip
             }
 
             Spacer(minLength: 4)
@@ -1416,14 +1464,17 @@ private struct HAL9000CockpitPanel: View {
     let visionMuted: Bool
     let memoryEnabled: Bool
     let autoModeEnabled: Bool
+    let suggestEnabled: Bool
     let fillsHeight: Bool
     let onToggleVision: (() -> Void)?
     let onToggleMemory: (() -> Void)?
     let onToggleAutoMode: (() -> Void)?
+    let onToggleSuggest: (() -> Void)?
 
     private let amber = Color(red: 1.0, green: 0.68, blue: 0.24)
     private let emerald = Color(red: 0.24, green: 0.88, blue: 0.56)
     private let electricCyan = Color(red: 0.30, green: 0.92, blue: 1.0)
+    private let ideaLavender = Color(red: 0.74, green: 0.64, blue: 1.0)
 
     var body: some View {
         Group {
@@ -1474,9 +1525,9 @@ private struct HAL9000CockpitPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    // Three Real Flickable Cockpit Side Switches (VISION honestly reflects Screen Recording permission!)
+    // Four Real Flickable Cockpit Side Switches (VISION honestly reflects Screen Recording permission!)
     private var switchesRow: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             let visionNeedsPerm = visionEnabled && !visionPermissionGranted
             let visionActuallyActive = visionEnabled && visionPermissionGranted
             cockpitSwitch(
@@ -1509,6 +1560,15 @@ private struct HAL9000CockpitPanel: View {
                 accent: amber,
                 helpText: "AUTO: Automatically stream Refined option while keeping Raw on clipboard",
                 action: onToggleAutoMode
+            )
+
+            cockpitSwitch(
+                label: "SUGGEST",
+                icon: "lightbulb.fill",
+                isOn: suggestEnabled,
+                accent: ideaLavender,
+                helpText: "SUGGEST: Let Dictator add one high-value idea or detail when it clearly improves the message. Off = polish only.",
+                action: onToggleSuggest
             )
         }
     }
@@ -2261,6 +2321,9 @@ private struct CenterSpicinessThermometerView: View {
     let spiciness: StargateEditSpiciness?
     let color: Color
     let cardHeight: CGFloat
+    /// Draft mode replaces the edit-size labels with `DRAFT` / `FROM BRIEF`.
+    var topTagOverride: String? = nil
+    var bottomSublabelOverride: String? = nil
 
     private var fillFraction: CGFloat {
         spiciness?.mercuryFillFraction ?? 0.12
@@ -2273,8 +2336,8 @@ private struct CenterSpicinessThermometerView: View {
     var body: some View {
         let stemHeight = min(130, max(70, cardHeight - 102))
         let filledHeight = max(8, stemHeight * fillFraction)
-        let topTag = spiciness?.thermometerTopTag ?? "WAIT"
-        let bottomSub = spiciness?.thermometerBottomSublabel ?? "…"
+        let topTag = topTagOverride ?? spiciness?.thermometerTopTag ?? "WAIT"
+        let bottomSub = bottomSublabelOverride ?? spiciness?.thermometerBottomSublabel ?? "…"
         let tagTextColor: Color = (spiciness == .spicy) ? .white : .black.opacity(0.92)
 
         VStack(spacing: 6) {

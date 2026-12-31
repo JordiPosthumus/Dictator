@@ -20,6 +20,7 @@ internal extension ContentView {
         stargateTask = nil
         stargatePhase = nil
         stargateRequestInspection = nil
+        dictatorDirective = nil
         isDictatorInputOpen = false
         isReasoningExpanded = false
         pendingStargateSummon = false
@@ -101,6 +102,12 @@ internal extension ContentView {
         }
 
         let mode = AppDefaults.stargateMode()
+        // Anything addressed to "Dear Dictator" is an explicit request, regardless of AUTO or length.
+        if dictatorDirective != nil {
+            pendingStargateSummon = false
+            summonStargate(explicit: true)
+            return
+        }
         if pendingStargateSummon {
             pendingStargateSummon = false
             summonStargate(explicit: true)
@@ -136,6 +143,18 @@ internal extension ContentView {
         }
 
         guard finalText != nil else { return }
+
+        // In draft mode the left card is the spoken brief, which is never pasted, so there is
+        // nothing to swap to. Only a failed or idle draft can be re-run.
+        if dictatorDirective?.mode == .draft {
+            switch stargatePhase {
+            case .running, .ready:
+                return
+            default:
+                summonStargate(explicit: true)
+                return
+            }
+        }
 
         switch stargatePhase {
         case .none, .idleCanSummon, .noChange, .failed:
@@ -256,6 +275,9 @@ internal extension ContentView {
 
         let runSessionID = activeTranscriptionID
         let rawSnapshot = originalFinalText
+        let directiveSnapshot = dictatorDirective
+        let isDraft = directiveSnapshot?.mode == .draft
+        let suggestionsEnabled = AppDefaults.stargateSuggestEnabled()
 
         stargatePhase = .running(
             explicit: explicit,
@@ -322,12 +344,20 @@ internal extension ContentView {
                 customGuidance: customGuidance,
                 windowMinutes: windowMinutes,
                 maxHistoryItems: historyTurns,
-                maxTotalHistoryWords: AppDefaults.stargateHistoryWordBudget(forTurns: historyTurns)
+                maxTotalHistoryWords: AppDefaults.stargateHistoryWordBudget(forTurns: historyTurns),
+                suggestionsEnabled: suggestionsEnabled,
+                directive: directiveSnapshot
             )
             let snapKB = windowImage?.sizeKB
             stargateRequestInspection = StargateRequestInspection(
                 requestedModel: requestedModel,
-                modeLabel: explicit ? "Manual R⌘" : "Auto",
+                modeLabel: {
+                    switch directiveSnapshot?.mode {
+                    case .draft: return "Dear Dictator · Draft"
+                    case .edit: return "Dear Dictator · Note"
+                    case nil: return explicit ? "Manual R⌘" : "Auto"
+                    }
+                }(),
                 targetBreadcrumb: promptPayload.targetBreadcrumb,
                 systemPrompt: promptPayload.systemPrompt,
                 userPrompt: promptPayload.userPrompt,
@@ -363,12 +393,18 @@ internal extension ContentView {
                 store.markOnlineIfIdle(respondedModel: result.respondedModel)
                 syncInspectionVisionUsage(usedVisionSnapshot: result.usedVisionSnapshot)
 
-                let isEffectivelyNoChange = result.isNoChange || StargateEditSpiciness.classify(
+                let isEffectivelyNoChange = !isDraft && (result.isNoChange || StargateEditSpiciness.classify(
                     rawText: rawSnapshot,
                     upgradedText: result.upgradedText,
                     note: result.note,
                     isNoChange: false
-                ) == .noEdits
+                ) == .noEdits)
+
+                if isDraft && result.upgradedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    stargatePhase = .failed(message: "Dictator returned an empty draft. Double-tap ⌘⌘ to try again.")
+                    updateRecordingWindowSize()
+                    return
+                }
 
                 if isEffectivelyNoChange {
                     let logID = store.recordFlightLog(
@@ -418,8 +454,9 @@ internal extension ContentView {
                     return
                 }
 
-                // AUTO-ARM PROCESSED ON COMPLETION (unless user double-tapped `⌘⌘` during streaming to keep Raw!):
-                let initialChoice = preselectedChoiceWhileRunning
+                // AUTO-ARM PROCESSED ON COMPLETION (unless user double-tapped `⌘⌘` during streaming to keep Raw!).
+                // A draft always arms the draft: the spoken brief is never pasteable.
+                let initialChoice: StargateActiveChoice = isDraft ? .upgraded : preselectedChoiceWhileRunning
                 let chosenText = (initialChoice == .upgraded) ? result.upgradedText : rawSnapshot
                 finalText = chosenText
                 editableTranscript = chosenText
@@ -542,7 +579,8 @@ internal extension ContentView {
         stargatePhase = .idleCanSummon(mode: AppDefaults.stargateMode())
         finalText = originalFinalText
         editableTranscript = originalFinalText
-        if TranscriptClipboard.copy(originalFinalText) {
+        // A cancelled draft leaves the clipboard alone: the brief was never meant to be pasted.
+        if dictatorDirective?.mode != .draft, TranscriptClipboard.copy(originalFinalText) {
             transcriptPasteboardChangeCount = NSPasteboard.general.changeCount
         }
         updateRecordingWindowSize()
@@ -555,6 +593,8 @@ internal extension ContentView {
     }
 
     func applyStargateChoice(_ choice: StargateActiveChoice, playFeedbackSound: Bool = true) {
+        // The spoken brief behind a draft is never pasteable.
+        if dictatorDirective?.mode == .draft, choice == .raw { return }
         guard case .ready(
             let model,
             let node,
