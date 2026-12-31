@@ -87,6 +87,22 @@ final class StargateOutputPunctuationTests: XCTestCase {
         XCTAssertEqual(StargateOutputPunctuation.sanitizing(original, isFinal: true), original)
     }
 
+    func testDashBeforeClosingQuoteDoesNotLeaveADanglingComma() {
+        XCTAssertEqual(
+            StargateOutputPunctuation.sanitizing("\"Wait—\" he said."),
+            "\"Wait\" he said."
+        )
+        XCTAssertEqual(
+            StargateOutputPunctuation.sanitizing("“Hold on —” she said."),
+            "“Hold on” she said."
+        )
+        // An opening straight quote still gets the ordinary comma separator.
+        XCTAssertEqual(
+            StargateOutputPunctuation.sanitizing("He said — \"hello\" — then left."),
+            "He said, \"hello\", then left."
+        )
+    }
+
     func testSanitizerIsIdempotent() {
         let once = StargateOutputPunctuation.sanitizing("We shipped — quickly — and it worked.")
         XCTAssertEqual(StargateOutputPunctuation.sanitizing(once, isFinal: true), once)

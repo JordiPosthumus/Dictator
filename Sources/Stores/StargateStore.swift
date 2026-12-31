@@ -84,7 +84,10 @@ internal final class StargateStore: ObservableObject {
     private let service: StargateService
     private let defaults: UserDefaults
     private var rotationCursor: Int = 0
-    private let maxContextItems = 40
+    /// Global safety ceiling across ALL apps and windows. Context is primarily bounded by the
+    /// time-based prune below; this only needs to be large enough that a busy multi-app session
+    /// can still fill one workspace's configured turn limit (up to 40) inside its window.
+    private let maxContextItems = 240
     private let maxFlightLogItems = 40
     private let logger = Logger(subsystem: AppBrand.bundleIdentifier, category: "StargateStore")
 

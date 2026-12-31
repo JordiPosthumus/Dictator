@@ -18,6 +18,19 @@ internal enum RidgePulseChoreography {
     static let extendedRampFraction = 0.08
     static let extendedFadeFraction = 0.12
 
+    /// Journeys that were extended past their short inner curl onto a host ridge, derived from the
+    /// topology instead of hard-coded indices so a regenerated glyph cannot silently mis-map.
+    static let extendedJourneyIndices: Set<Int> = Set(
+        BrainRidgeTopology.pulseJourneys.indices.filter { index in
+            index < BrainRidgeTopology.routes.count
+                && BrainRidgeTopology.pulseJourneys[index] != BrainRidgeTopology.routes[index]
+        }
+    )
+
+    static func isExtendedJourney(_ index: Int) -> Bool {
+        extendedJourneyIndices.contains(index)
+    }
+
     static func impulseCount(forJourney index: Int) -> Int {
         impulsesPerJourney[index % impulsesPerJourney.count]
     }
@@ -31,7 +44,7 @@ internal enum RidgePulseChoreography {
     static func envelope(progress: Double, journeyIndex: Int) -> Double {
         let clamped = min(1, max(0, progress))
         guard clamped > 0, clamped < 1 else { return 0 }
-        if journeyIndex < 3 {
+        if !isExtendedJourney(journeyIndex) {
             return sin(Double.pi * clamped)
         }
         let ramp = smoothstep(min(1, clamped / extendedRampFraction))

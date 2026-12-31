@@ -30,6 +30,9 @@ internal enum StargateOutputPunctuation {
         0x2C, 0x3B, 0x3A, 0x2E, 0x21, 0x3F, 0x29, 0x5D, 0x7D
     ]
     private static let openingsAfter: Set<unichar> = [0x28, 0x5B, 0x7B]
+    /// Curly closing quotes and guillemet: a dash directly before them ends the quoted phrase.
+    private static let closingQuotes: Set<unichar> = [0x201D, 0x2019, 0x00BB]
+    private static let straightQuotes: Set<unichar> = [0x22, 0x27]
 
     static func sanitizing(_ text: String, isFinal: Bool = false) -> String {
         guard let lineLeadingDash,
@@ -67,9 +70,24 @@ internal enum StargateOutputPunctuation {
         if next == 0 { return isFinal ? "" : ", " }
         if next == 0x0A || next == 0x0D { return "," }
         if punctuationAfter.contains(next) { return "" }
+        if isClosingQuote(at: end, in: source) { return "" }
         if openingsAfter.contains(next) { return " " }
         if separatorsBefore.contains(previous) { return " " }
         return ", "
+    }
+
+    /// `"Wait—" he said` should read `"Wait" he said`, not `"Wait, " he said`. Curly closers are
+    /// unambiguous; a straight quote counts as closing only when nothing word-like follows it.
+    private static func isClosingQuote(at index: Int, in source: NSString) -> Bool {
+        guard index < source.length else { return false }
+        let quote = source.character(at: index)
+        if closingQuotes.contains(quote) { return true }
+        guard straightQuotes.contains(quote) else { return false }
+        let afterIndex = index + 1
+        guard afterIndex < source.length else { return true }
+        let after = source.character(at: afterIndex)
+        return after == 0x20 || after == 0x09 || after == 0x0A || after == 0x0D
+            || punctuationAfter.contains(after)
     }
 
     private static func replacingMatches(

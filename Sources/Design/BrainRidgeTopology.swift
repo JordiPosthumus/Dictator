@@ -40,7 +40,8 @@ internal enum BrainRidgeTopology {
         Node(id: 9114, position: CGPoint(x: 376.73, y: 425.46), isTerminal: false),
     ]
 
-    /// Smooth ridge tracks, ordered longest first. Routes 0–2 carry two staggered impulses; the short curls carry one.
+    /// Smooth ridge tracks, ordered longest first: routes 0–2 are the long outer folds and 3–5 are
+    /// short inner curls. Pulses travel the extended `pulseJourneys` built from these routes.
     static let routes: [Route] = [
         Route(startNode: 4061, endNode: 9114, points: [
             CGPoint(x: 167.01, y: 205.89), CGPoint(x: 164.51, y: 205.83), CGPoint(x: 162.04, y: 205.52),

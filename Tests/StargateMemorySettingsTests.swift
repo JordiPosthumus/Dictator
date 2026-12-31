@@ -107,4 +107,27 @@ final class StargateMemorySettingsTests: XCTestCase {
             "A six-hour window must also extend how long stored context survives"
         )
     }
+
+    @MainActor
+    func testBusyMultiAppSessionCanStillFillAFortyTurnWorkspace() throws {
+        let (defaults, suiteName) = try makeDefaults()
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.set(360, forKey: AppDefaults.Keys.stargateWindowMinutes)
+        defaults.set(40, forKey: AppDefaults.Keys.stargateHistoryTurns)
+
+        let store = StargateStore(testStorageURL: nil, defaults: defaults)
+        let focus = DictationTarget(appName: "Ghostty", bundleIdentifier: "com.mitchellh.ghostty", windowID: 7, windowTitle: "agent")
+        let other = DictationTarget(appName: "Safari", bundleIdentifier: "com.apple.Safari", windowID: 9, windowTitle: "chat")
+        let base = Date()
+        // Three hours of interleaved dictation: one focus turn for every three elsewhere.
+        for turn in 0..<160 {
+            store.recordCompletedDictation(
+                rawText: "Turn \(turn)",
+                target: turn % 4 == 0 ? focus : other,
+                timestamp: base.addingTimeInterval(Double(turn - 160) * 60)
+            )
+        }
+        let focusTurns = store.contextHistory.filter { $0.target?.bucketKey == focus.bucketKey }
+        XCTAssertEqual(focusTurns.count, 40, "The global cap must not starve one workspace of its configured turns")
+    }
 }
