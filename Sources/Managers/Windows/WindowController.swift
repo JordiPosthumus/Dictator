@@ -200,6 +200,8 @@ internal class WindowController {
         // Hide recording window if open to avoid overlap
         if let recordWindow = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }), recordWindow.isVisible {
             recordWindow.orderOut(nil)
+            CockpitHelpPresenter.shared.hideAll()
+            RecorderPlacementStore.endSession()
         }
 
         DashboardWindowManager.shared.showDashboardWindow()

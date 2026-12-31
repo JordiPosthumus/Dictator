@@ -43,7 +43,9 @@ final class RecorderPlacementTests: XCTestCase {
         for target in [
             CGRect(x: 600, y: 140, width: 720, height: 760),
             CGRect(x: 0, y: 30, width: 1920, height: 1030),
-            CGRect(x: -2, y: 30, width: 1924, height: 1030)
+            CGRect(x: -2, y: 30, width: 1924, height: 1030),
+            CGRect(x: 0, y: 30, width: 1900, height: 1030),
+            CGRect(x: 12, y: 30, width: 1890, height: 1030)
         ] {
             let anchor = try XCTUnwrap(RecorderPlacementResolver.anchor(
                 targetWindowFrame: target,

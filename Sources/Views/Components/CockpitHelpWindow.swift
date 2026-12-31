@@ -36,6 +36,9 @@ internal enum CockpitHelpPlacement {
     struct Layout: Equatable {
         let frame: CGRect
         let arrowOffset: CGFloat
+        /// When the card has to move off its ideal anchor position, the pointer is hidden rather
+        /// than left pointing at the wrong part of the HUD.
+        let arrowVisible: Bool
     }
 
     static func originX(hudFrame: CGRect, windowWidth: CGFloat, visibleScreenFrame: CGRect) -> CGFloat {
@@ -67,7 +70,8 @@ internal enum CockpitHelpPlacement {
         let arrow = arrowOffset(switchMidX: switchScreenFrame.midX, windowX: windowX, cardWidth: cardWidth)
         return Layout(
             frame: CGRect(x: windowX, y: windowY, width: windowSize.width, height: windowSize.height),
-            arrowOffset: arrow
+            arrowOffset: arrow,
+            arrowVisible: abs(windowY - desiredY) < 0.5
         )
     }
 }
@@ -82,11 +86,16 @@ internal final class CockpitTooltipPanel: NSPanel {
 /// Owns the one reusable tooltip window. Main-thread only, driven by `CockpitHelpAnchorView`.
 internal final class CockpitHelpPresenter {
     static let shared = CockpitHelpPresenter()
+    /// Posted whenever a HUD hide tears the tooltip down so the HUD can clear its stale hover state.
+    static let didHideNotification = Notification.Name("com.jordiposthumus.dictator.cockpitHelpDidHide")
 
     private var panel: CockpitTooltipPanel?
     private var host: NSHostingView<CockpitHelpWindowContent>?
     private weak var parentWindow: NSWindow?
     private var lastSignature: Signature?
+    /// Set by any teardown. A queued anchor refresh must not resurrect the card; the next real
+    /// hover (nil → content) explicitly resumes presentation.
+    private var presentationSuppressed = false
     /// Defaults to the HUD's screen; tests and offscreen proof renders can supply a synthetic
     /// visible desktop frame so no tooltip flashes on the real screen.
     var visibleScreenFrameProvider: (NSWindow) -> CGRect = { window in
@@ -103,7 +112,13 @@ internal final class CockpitHelpPresenter {
 
     private init() {}
 
+    func resumePresenting() {
+        presentationSuppressed = false
+    }
+
     func show(content: CockpitHelpContent, switchScreenFrame: CGRect, parentWindow: NSWindow) {
+        guard !presentationSuppressed else { return }
+        guard parentWindow.isVisible else { return }
         guard switchScreenFrame.width > 0, switchScreenFrame.height > 0 else { return }
         let visible = visibleScreenFrameProvider(parentWindow)
         let signature = Signature(
@@ -131,7 +146,8 @@ internal final class CockpitHelpPresenter {
         let root = CockpitHelpWindowContent(
             content: content,
             accent: CockpitHelpPalette.accent(for: content),
-            arrowOffset: arrow
+            arrowOffset: arrow,
+            arrowVisible: true
         )
 
         ensurePanel()
@@ -154,6 +170,14 @@ internal final class CockpitHelpPresenter {
             visibleScreenFrame: visible,
             windowSize: windowSize
         )
+        if host.rootView.arrowVisible != layout.arrowVisible {
+            host.rootView = CockpitHelpWindowContent(
+                content: content,
+                accent: CockpitHelpPalette.accent(for: content),
+                arrowOffset: layout.arrowOffset,
+                arrowVisible: layout.arrowVisible
+            )
+        }
         host.frame = CGRect(origin: .zero, size: windowSize)
         panel.setFrame(layout.frame, display: true)
         panel.contentView?.frame = CGRect(origin: .zero, size: windowSize)
@@ -175,11 +199,14 @@ internal final class CockpitHelpPresenter {
     }
 
     func hideAll() {
-        guard let panel else { return }
-        panel.parent?.removeChildWindow(panel)
-        panel.orderOut(nil)
+        presentationSuppressed = true
+        if let panel {
+            panel.parent?.removeChildWindow(panel)
+            panel.orderOut(nil)
+        }
         parentWindow = nil
         lastSignature = nil
+        NotificationCenter.default.post(name: Self.didHideNotification, object: self)
     }
 
     private func ensurePanel() {
@@ -202,7 +229,7 @@ internal final class CockpitHelpPresenter {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
 
         let host = NSHostingView(
-            rootView: CockpitHelpWindowContent(content: nil, accent: .clear, arrowOffset: 24)
+            rootView: CockpitHelpWindowContent(content: nil, accent: .clear, arrowOffset: 24, arrowVisible: true)
         )
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.clear.cgColor
@@ -218,11 +245,12 @@ internal struct CockpitHelpWindowContent: View {
     let content: CockpitHelpContent?
     let accent: Color
     let arrowOffset: CGFloat
+    let arrowVisible: Bool
 
     var body: some View {
         Group {
             if let content {
-                CockpitHelpCard(content: content, accent: accent, arrowOffset: arrowOffset)
+                CockpitHelpCard(content: content, accent: accent, arrowOffset: arrowOffset, arrowVisible: arrowVisible)
                     .padding(CockpitHelpLayout.shadowPadding)
             } else {
                 Color.clear
@@ -239,6 +267,7 @@ internal struct CockpitHelpCard: View {
     let content: CockpitHelpContent
     let accent: Color
     let arrowOffset: CGFloat
+    let arrowVisible: Bool
 
     private let amber = Color(red: 1.0, green: 0.68, blue: 0.24)
     private let cardBottomColor = Color(red: 0.012, green: 0.035, blue: 0.055)
@@ -370,6 +399,7 @@ internal struct CockpitHelpCard: View {
             height: CockpitHelpLayout.arrowHeight,
             alignment: .leading
         )
+        .opacity(arrowVisible ? 1 : 0)
     }
 }
 
@@ -406,7 +436,11 @@ internal struct CockpitHelpAnchorView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: CockpitHelpAnchorNSView, context: Context) {
+        let wasEmpty = context.coordinator.content == nil
         context.coordinator.content = content
+        if wasEmpty, content != nil {
+            CockpitHelpPresenter.shared.resumePresenting()
+        }
         context.coordinator.switchFrame = switchFrame
         context.coordinator.view = nsView
         context.coordinator.refresh(in: nsView)
@@ -439,6 +473,10 @@ internal struct CockpitHelpAnchorView: NSViewRepresentable {
         private func performRefresh(in view: CockpitHelpAnchorNSView) {
             guard let window = view.window else {
                 CockpitHelpPresenter.shared.hide(ifOwnedBy: nil)
+                return
+            }
+            guard window.isVisible else {
+                CockpitHelpPresenter.shared.hide(ifOwnedBy: window)
                 return
             }
             guard let content, switchFrame.width > 0, switchFrame.height > 0 else {

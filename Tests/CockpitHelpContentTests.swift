@@ -79,6 +79,7 @@ final class CockpitHelpContentTests: XCTestCase {
         let onDetails = on.details.joined(separator: " ")
         XCTAssertTrue(onDetails.contains("up to 40 turns"))
         XCTAssertTrue(onDetails.contains("last 3 hours"))
+        XCTAssertTrue(onDetails.contains("15-minute buckets"))
         XCTAssertTrue(onDetails.contains("Dashboard → Tuning"))
         XCTAssertTrue(onDetails.contains("workspace and window"))
         XCTAssertTrue(onDetails.contains("other apps and chats stay fenced off"))
@@ -110,6 +111,7 @@ final class CockpitHelpContentTests: XCTestCase {
         let offDetails = off.details.joined(separator: " ")
         XCTAssertTrue(offDetails.contains("current words, target app, and window title"))
         XCTAssertTrue(offDetails.contains("currently up to 40 turns / 3 hours"))
+        XCTAssertTrue(offDetails.contains("15-minute buckets"))
         XCTAssertTrue(offDetails.contains("When on, MEMORY is air-gapped"))
         XCTAssertTrue(off.footer.contains("turn on"))
 

@@ -171,7 +171,7 @@ internal enum CockpitHelpBuilder {
                 tone: .active,
                 summary: summary,
                 details: [
-                    "Uses up to \(turnLabel) from the last \(window), set in Dashboard → Tuning. \(scope)",
+                    "Uses up to \(turnLabel) from the last \(window) or so (15-minute buckets), set in Dashboard → Tuning. \(scope)",
                     state.memoryIncludesFieldDraft
                         ? "Also adds text before your cursor when available, except in secure or sensitive fields."
                         : "Cursor-text capture is off in settings, so only earlier dictations are included.",
@@ -193,7 +193,7 @@ internal enum CockpitHelpBuilder {
             summary: "Stargate gets no earlier dictations and no cursor text from this workspace.",
             details: [
                 "Your current words, target app, and window title still give context for this run.",
-                "Turn on to include recent workspace history (currently up to \(turnLabel) / \(window)) and cursor text when available. \(crossAppNote)"
+                "Turn on to include recent workspace history (currently up to \(turnLabel) / \(window) or so, with 15-minute buckets) and cursor text when available. \(crossAppNote)"
             ],
             footer: "Click to turn on · Saved for your next dictation"
         )

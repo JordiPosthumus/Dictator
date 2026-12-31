@@ -33,6 +33,7 @@ final class CockpitHelpWindowTests: XCTestCase {
             switchFrame.maxY + CockpitHelpLayout.switchGap,
             accuracy: 0.01
         )
+        XCTAssertTrue(layout.arrowVisible)
         XCTAssertTrue(visible.contains(layout.frame))
     }
 
@@ -58,6 +59,7 @@ final class CockpitHelpWindowTests: XCTestCase {
             windowSize: CGSize(width: 520, height: 220)
         )
         XCTAssertEqual(topLayout.frame.maxY, visible.maxY - CockpitHelpLayout.screenMargin, accuracy: 0.01)
+        XCTAssertFalse(topLayout.arrowVisible, "A clamped card hides its detached pointer")
         XCTAssertTrue(visible.contains(topLayout.frame))
     }
 
@@ -169,6 +171,125 @@ final class CockpitHelpWindowTests: XCTestCase {
         XCTAssertFalse(panel.isVisible)
         window.orderOut(nil)
         window.contentView = nil
+    }
+
+    func testDismissedTooltipStaysHiddenUntilAFreshHoverAfterHUDReturns() async throws {
+        let presenter = CockpitHelpPresenter.shared
+        let parentFrame = CGRect(x: -12000, y: -12000, width: 640, height: 200)
+        let syntheticVisible = CGRect(x: -12100, y: -12100, width: 1000, height: 1000)
+        presenter.visibleScreenFrameProvider = { _ in syntheticVisible }
+        defer {
+            presenter.hideAll()
+            presenter.visibleScreenFrameProvider = defaultProvider()
+        }
+
+        let content = CockpitHelpBuilder.content(
+            for: .memory,
+            state: CockpitHelpBuilder.State(
+                visionEnabled: true,
+                visionPermissionGranted: true,
+                visionMutedForTarget: false,
+                memoryEnabled: true,
+                memoryWindowMinutes: 180,
+                memoryHistoryTurns: 40,
+                memoryIncludesCrossApp: false,
+                memoryIncludesFieldDraft: true,
+                autoModeEnabled: true,
+                autoMinimumWords: 5,
+                suggestEnabled: true
+            )
+        )
+        let model = HelpHoverModel(content: content)
+        let window = NSWindow(
+            contentRect: parentFrame,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.level = .modalPanel
+        let host = NSHostingView(rootView: HelpHoverHarness(model: model))
+        host.frame = CGRect(origin: .zero, size: parentFrame.size)
+        window.contentView = host
+        window.orderFrontRegardless()
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(450))
+
+        let panel = try XCTUnwrap(NSApp.windows.first { $0 is CockpitTooltipPanel })
+        XCTAssertTrue(panel.isVisible)
+
+        // Dismiss the HUD while its hover state is still non-nil, then let a stale anchor refresh
+        // run on the next runloop tick. It must not resurrect the card.
+        presenter.hideAll()
+        XCTAssertFalse(panel.isVisible)
+        // Model the queued anchor refresh that arrives after teardown while the HUD is still on
+        // screen during a fade. It must be ignored, not treated as a fresh hover.
+        presenter.show(
+            content: content,
+            switchScreenFrame: CGRect(x: -11950, y: -11850, width: 40, height: 40),
+            parentWindow: window
+        )
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertFalse(panel.isVisible, "A stale refresh must not re-show the dismissed tooltip")
+        window.layoutIfNeeded()
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(panel.isVisible, "A stale refresh must not re-show the dismissed tooltip")
+
+        // Hover-out then a fresh hover (nil → content) is allowed to present again.
+        model.content = nil
+        try await Task.sleep(for: .milliseconds(150))
+        model.content = content
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertTrue(panel.isVisible, "A fresh hover should resume presentation")
+
+        // A hidden HUD cannot present even when a new hover writes content, and simply showing
+        // the HUD again does not revive that suppressed card without another hover.
+        presenter.hideAll()
+        window.orderOut(nil)
+        model.content = nil
+        try await Task.sleep(for: .milliseconds(120))
+        model.content = content
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertFalse(panel.isVisible, "A hidden HUD must not show a tooltip")
+
+        window.orderFrontRegardless()
+        try await Task.sleep(for: .milliseconds(250))
+        XCTAssertFalse(panel.isVisible, "Showing the HUD must not revive the dismissed card on its own")
+
+        model.content = nil
+        try await Task.sleep(for: .milliseconds(120))
+        model.content = content
+        try await Task.sleep(for: .milliseconds(450))
+        XCTAssertTrue(panel.isVisible, "The next hover after the HUD returns should present")
+
+        presenter.hideAll()
+        window.orderOut(nil)
+        window.contentView = nil
+    }
+}
+
+private final class HelpHoverModel: ObservableObject {
+    @Published var content: CockpitHelpContent?
+
+    init(content: CockpitHelpContent?) {
+        self.content = content
+    }
+}
+
+private struct HelpHoverHarness: View {
+    @ObservedObject var model: HelpHoverModel
+
+    var body: some View {
+        Color.clear
+            .frame(width: 640, height: 200)
+            .background(
+                CockpitHelpAnchorView(
+                    content: model.content,
+                    switchFrame: CGRect(x: 50, y: 20, width: 40, height: 40)
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            )
     }
 }
 

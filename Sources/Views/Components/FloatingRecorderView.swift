@@ -1560,6 +1560,14 @@ private struct HAL9000CockpitPanel: View {
         .onPreferenceChange(CockpitSwitchFrameKey.self) { frames in
             switchFrames = frames
         }
+        .onReceive(NotificationCenter.default.publisher(for: CockpitHelpPresenter.didHideNotification)) { _ in
+            clearHelpState()
+        }
+        .onChange(of: visibleHelp) { _, newValue in
+            if newValue != nil {
+                CockpitHelpPresenter.shared.resumePresenting()
+            }
+        }
         .onDisappear {
             cancelHelp()
         }
@@ -1719,13 +1727,17 @@ private struct HAL9000CockpitPanel: View {
         }
     }
 
-    private func cancelHelp() {
+    private func clearHelpState() {
         helpShowTask?.cancel()
         helpHideTask?.cancel()
         helpShowTask = nil
         helpHideTask = nil
         hoveredControl = nil
         visibleHelp = nil
+    }
+
+    private func cancelHelp() {
+        clearHelpState()
         CockpitHelpPresenter.shared.hideAll()
     }
 

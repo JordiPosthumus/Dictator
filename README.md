@@ -150,10 +150,10 @@ Dictator no longer always pops up dead center. When a HUD presentation starts, i
 
 - **Window on the right half** → HUD hugs the display's left edge.
 - **Window on the left half** → HUD hugs the display's right edge.
-- **Dead-center or full-width window, or no usable bounds** → keeps the familiar centered placement.
+- **Dead-center, nearly full-width, or no usable bounds** → keeps the familiar centered placement.
 - **Multi-display** → the window's display (the one showing most of it) is used, including displays with negative coordinates. The HUD stays inside that display's usable frame, so menu bar and Dock are respected.
 
-The position is sampled once when the HUD opens and reused for listening, streaming, refinement, and the final cards, so the HUD does not hop around as it resizes. It reads window geometry only (no extra permission and nothing persisted). This is deliberately a simple side-of-window heuristic, not text-collision detection: a window spanning most of the screen, or one positioned almost dead-center, can still overlap part of the HUD. For off-center windows, the HUD chooses the far edge opposite the window's center.
+The position is sampled once when the HUD opens and reused for listening, streaming, refinement, and the final cards, so the HUD does not hop around as it resizes. It reads window geometry only (no extra permission and nothing persisted). This is deliberately a simple side-of-window heuristic, not text-collision detection: a wide window (90%+ of the display) or one positioned almost dead-center can still overlap part of the HUD. For other off-center windows, the HUD chooses the far edge opposite the window's center.
 
 ---
 

@@ -87,9 +87,10 @@ internal enum RecorderPlacementResolver {
         })
     }
 
-    /// Target on the right half ⇒ HUD hugs the left edge. Target centered (including a full-width
-    /// window with no opposite side) ⇒ keep the familiar centered placement.
+    /// Target on the right half ⇒ HUD hugs the left edge. Target centered, or so wide that there is
+    /// no meaningful opposite side, ⇒ keep the familiar centered placement.
     static func hudEdge(for targetWindowFrame: CGRect, on display: RecorderDisplay) -> RecorderHUDEdge? {
+        guard targetWindowFrame.width < display.frame.width * 0.9 else { return nil }
         let offset = targetWindowFrame.midX - display.frame.midX
         guard abs(offset) > 1 else { return nil }
         return offset > 0 ? .left : .right
