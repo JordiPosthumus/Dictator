@@ -48,7 +48,9 @@ internal extension ContentView {
                 if case .ready = stargatePhase { return true }
                 return false
             }()
-            let hold: TimeInterval = isCoAuthorReady ? 45.0 : max(3.0, TranscriptPresentation.duration(for: finalText ?? ""))
+            let hold: TimeInterval = isCoAuthorReady
+                ? CoAuthorHold.totalSeconds
+                : max(3.0, TranscriptPresentation.duration(for: finalText ?? ""))
             dismissDuration = hold
             remainingDismissDuration = hold
             if let window = NSApp.windows.first(where: { $0.title == AppBrand.recordingWindowTitle }) {
@@ -57,7 +59,7 @@ internal extension ContentView {
             scheduleAutoDismiss(
                 after: hold,
                 requestID: activeTranscriptionID,
-                gradualDecaySeconds: isCoAuthorReady ? 15.0 : 0
+                gradualDecaySeconds: isCoAuthorReady ? CoAuthorHold.decaySeconds : 0
             )
             return
         }
@@ -412,12 +414,7 @@ internal extension ContentView {
                         flightLogID: logID
                     )
                     updateRecordingWindowSize()
-                    let hold: TimeInterval = 45.0
-                    dismissDuration = hold
-                    remainingDismissDuration = hold
-                    if !isCardHovered && !isReasoningExpanded && !isDictatorInputOpen {
-                        scheduleAutoDismiss(after: hold, requestID: runSessionID, gradualDecaySeconds: 15.0)
-                    }
+                    scheduleCoAuthorHold(requestID: runSessionID)
                     return
                 }
 
@@ -484,12 +481,7 @@ internal extension ContentView {
                 updateRecordingWindowSize()
                 // Stay comfortably readable for 30s, then gradually fade out over 15s (45s total),
                 // while `⌘V` (paste) or `Esc` clears immediately!
-                let hold: TimeInterval = 45.0
-                dismissDuration = hold
-                remainingDismissDuration = hold
-                if !isCardHovered && !isReasoningExpanded && !isDictatorInputOpen {
-                    scheduleAutoDismiss(after: hold, requestID: runSessionID, gradualDecaySeconds: 15.0)
-                }
+                scheduleCoAuthorHold(requestID: runSessionID)
             } catch is CancellationError {
                 return
             } catch {
@@ -616,12 +608,7 @@ internal extension ContentView {
 
         updateRecordingWindowSize()
         // Restore full 100% window opacity and reset the calm 45s (30s solid + 15s gradual decay) window on every `⌘⌘` swap!
-        let hold: TimeInterval = 45.0
-        dismissDuration = hold
-        remainingDismissDuration = hold
-        if !isCardHovered && !isReasoningExpanded {
-            scheduleAutoDismiss(after: hold, requestID: activeTranscriptionID, gradualDecaySeconds: 15.0)
-        }
+        scheduleCoAuthorHold(requestID: activeTranscriptionID)
     }
 
     func toggleReasoningExpanded() {
@@ -640,4 +627,21 @@ internal extension ContentView {
         }
         DashboardWindowManager.shared.showDashboardWindow(selectedNav: .stargate)
     }
+
+    /// Single home for the calm co-author hold (30 s solid + 15 s gradual decay). The countdown is
+    /// armed but not started while the user is hovering, reading the thought trace, or inspecting
+    /// Dictator Input; those interactions restart it when they end.
+    func scheduleCoAuthorHold(requestID: UUID?) {
+        let hold = CoAuthorHold.totalSeconds
+        dismissDuration = hold
+        remainingDismissDuration = hold
+        guard !isCardHovered, !isReasoningExpanded, !isDictatorInputOpen else { return }
+        scheduleAutoDismiss(after: hold, requestID: requestID, gradualDecaySeconds: CoAuthorHold.decaySeconds)
+    }
+}
+
+/// Timing for how long a finished co-author result stays on screen.
+internal enum CoAuthorHold {
+    static let totalSeconds: TimeInterval = 45.0
+    static let decaySeconds: TimeInterval = 15.0
 }
