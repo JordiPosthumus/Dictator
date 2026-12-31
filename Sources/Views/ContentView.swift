@@ -9,6 +9,11 @@ internal struct ContentView: View {
     @AppStorage(AppDefaults.Keys.stargateVisionEnabled) var stargateVisionEnabled = true
     @AppStorage(AppDefaults.Keys.stargateMemoryEnabled) var stargateMemoryEnabled = true
     @AppStorage(AppDefaults.Keys.stargateSuggestEnabled) var stargateSuggestEnabled = true
+    @AppStorage(AppDefaults.Keys.stargateWindowMinutes) var stargateWindowMinutes = AppDefaults.defaultStargateWindowMinutes
+    @AppStorage(AppDefaults.Keys.stargateHistoryTurns) var stargateHistoryTurns = AppDefaults.defaultStargateHistoryTurns
+    @AppStorage(AppDefaults.Keys.stargateCrossAppMemory) var stargateCrossAppMemory = false
+    @AppStorage(AppDefaults.Keys.stargateIncludeFieldDraft) var stargateIncludeFieldDraft = true
+    @AppStorage(AppDefaults.Keys.stargateAmbientMinWords) var stargateAmbientMinWords = 5
     @AppStorage(AppDefaults.Keys.stargateMode) var stargateModeRaw = StargateInvocationMode.ambientAuto.rawValue
     @AppStorage(AppDefaults.Keys.stargateSelectedModel) var stargateSelectedModel = AppDefaults.defaultStargateModel
 
@@ -122,6 +127,11 @@ internal struct ContentView: View {
             memoryEnabled: stargateMemoryEnabled,
             autoModeEnabled: (StargateInvocationMode(rawValue: stargateModeRaw) ?? .ambientAuto) == .ambientAuto,
             suggestEnabled: stargateSuggestEnabled,
+            memoryWindowMinutes: AppDefaults.stargateWindowMinutes(),
+            memoryHistoryTurns: AppDefaults.stargateHistoryTurns(),
+            memoryIncludesCrossApp: stargateCrossAppMemory,
+            memoryIncludesFieldDraft: stargateIncludeFieldDraft,
+            autoMinimumWords: stargateAmbientMinWords,
             dictatorDirective: dictatorDirective,
             visionShutterCounter: visionShutterCounter,
             isReasoningExpanded: isReasoningExpanded,
