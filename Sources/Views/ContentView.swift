@@ -8,6 +8,7 @@ internal struct ContentView: View {
     @AppStorage(AppDefaults.Keys.immediateRecording) var immediateRecording = false
     @AppStorage(AppDefaults.Keys.stargateVisionEnabled) var stargateVisionEnabled = true
     @AppStorage(AppDefaults.Keys.stargateMemoryEnabled) var stargateMemoryEnabled = true
+    @AppStorage(AppDefaults.Keys.stargateSuggestEnabled) var stargateSuggestEnabled = true
     @AppStorage(AppDefaults.Keys.stargateMode) var stargateModeRaw = StargateInvocationMode.ambientAuto.rawValue
     @AppStorage(AppDefaults.Keys.stargateSelectedModel) var stargateSelectedModel = AppDefaults.defaultStargateModel
 
@@ -58,6 +59,8 @@ internal struct ContentView: View {
     @State var activeTranscriptionID: UUID?
     @State var stargatePhase: StargateHUDPhase?
     @State var stargateRequestInspection: StargateRequestInspection?
+    /// A "Dear Dictator" note (edit mode) or brief (draft mode) split off the current dictation.
+    @State var dictatorDirective: DictatorDirective?
     @State var isDictatorInputOpen = false
     @State var stargateTask: Task<Void, Never>?
     @State var pendingStargateSummon = false
@@ -118,6 +121,8 @@ internal struct ContentView: View {
             visionMutedForTarget: lastVisionMutedForTarget,
             memoryEnabled: stargateMemoryEnabled,
             autoModeEnabled: (StargateInvocationMode(rawValue: stargateModeRaw) ?? .ambientAuto) == .ambientAuto,
+            suggestEnabled: stargateSuggestEnabled,
+            dictatorDirective: dictatorDirective,
             visionShutterCounter: visionShutterCounter,
             isReasoningExpanded: isReasoningExpanded,
             selectedBrainModel: stargateSelectedModel,
@@ -143,6 +148,7 @@ internal struct ContentView: View {
             onToggleVision: toggleVisionSwitch,
             onToggleMemory: toggleMemorySwitch,
             onToggleAutoMode: toggleAutoSwitch,
+            onToggleSuggest: { stargateSuggestEnabled.toggle() },
             onSelectBrainModel: { modelID in selectStargateModelFromHUD(modelID) },
             onToggleReasoningExpanded: toggleReasoningExpanded
         )
