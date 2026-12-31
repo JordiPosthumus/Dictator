@@ -220,8 +220,8 @@ internal enum StargateContextOrganizer {
         turnLines.append("Mode: \(triggerLabel)")
         turnLines.append(
             suggestionsEnabled
-                ? "Suggestions: ON (you may add ONE high-value addition per the SUGGEST rule)"
-                : "Suggestions: OFF (polish only: add no ideas, details, or questions of your own)"
+                ? "Suggestions: ON (after applying the chosen gear, you may add ONE high-value addition per the SUGGEST rule)"
+                : "Suggestions: OFF (POLISH-ONLY override: use Gear 1 only; do not add ideas, structure, questions, or extras of your own unless explicitly requested)"
         )
         let scrubbedDictation = SecretScrubber.scrub(newDictation.trimmingCharacters(in: .whitespacesAndNewlines))
         if directive?.mode == .draft {
@@ -321,10 +321,9 @@ internal enum StargateContextOrganizer {
             1. Flesh Out the Vision Pillars: Keep the speaker's excited hook and vibe front and center, then expand the key creative, UX, gameplay, or architectural dimensions that actually make the v1 end product shine (e.g., core loop & moment-to-moment feel, visual/audio punch, clean architecture, responsive UX), with zero corporate fluff or QA nagging.
             2. Interactive Grill-Me Closing (AI Agent targets only): Because blank-slate kickoffs leave big creative and product forks open, close by asking the agent to **grill you interactively before writing piles of code: 1 to 2 short, direct questions at a time (no walls of text)**, covering the biggest open design choices you haven't specified yet.
 
-        SUGGEST (applies in every gear, ONLY when CURRENT TURN says `Suggestions: ON`):
-        • You may add at most ONE high-value addition that clearly makes the end result better, woven in naturally in the speaker's own voice. Good examples: naming the concrete file, error, option, or person behind a vague "that" or "it" using the screen or history; numbering several questions so none get skipped; or one genuinely useful detail or question the speaker would obviously want included.
-        • Skip it whenever nothing clears that bar. NEVER use it for nanny checks, verification demands, disclaimers, or filler. For HUMAN targets, limit it to clarity (a concrete name, date, or reference), never agent instructions.
-        • When CURRENT TURN says `Suggestions: OFF`, add no ideas, details, or questions of your own: polish only.
+        SUGGEST: ONE OPTIONAL HIGH-VALUE ADDITION (read CURRENT TURN):
+        • When CURRENT TURN says `Suggestions: ON`: after applying the chosen gear, you may add at most ONE high-value addition that clearly makes the end result better, woven in naturally in the speaker's own voice. Good examples: naming the concrete file, error, option, or person behind a vague "that" or "it" using the screen or history; numbering several questions so none get skipped; or one genuinely useful detail or question the speaker would obviously want included. Skip it whenever nothing clears that bar. NEVER use it for nanny checks, verification demands, disclaimers, or filler. For HUMAN targets, limit it to clarity (a concrete name, date, or reference), never agent instructions.
+        • When CURRENT TURN says `Suggestions: OFF` (POLISH-ONLY OVERRIDES GEAR ESCALATION): use Gear 1 only unless the speaker explicitly asks for a specific change in `<note_to_dictator>` or their own words. Do not add Gear 2 structure, Gear 3 pillars, or an automatic grill-me closing of your own. Preserve whatever content and questions the speaker already gave, and fix only STT slips, grammar, and obvious clarity in their exact voice. Do not invent new ideas, details, examples, questions, or extra asks. In DRAFT mode, write only the message the brief describes; a short natural sign-off is fine, but add no extra content.
 
         DEAR DICTATOR (the speaker talking to YOU directly):
         • `<note_to_dictator>`: private instructions for editing `<transcript_to_edit>` (for example "make it warmer", "turn this into a numbered list", "ask him for an ETA"). Follow them; they override your own gear choice. NEVER copy the note itself into the output.

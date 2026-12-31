@@ -172,12 +172,25 @@ internal struct FloatingRecorderView: View {
         dictatorDirective?.mode == .draft
     }
 
+    private var isDraftReady: Bool {
+        if case .ready = stargatePhase { return true }
+        return false
+    }
+
+    private var draftChipTitle: String {
+        switch stargatePhase {
+        case .ready: return "✎ Drafted from your brief"
+        case .running: return "✎ Drafting from your brief"
+        default: return "✎ Draft from your brief"
+        }
+    }
+
     /// Shows that a "Dear Dictator" note or brief was heard, and that it will not be pasted.
     @ViewBuilder
     private var dictatorDirectiveChip: some View {
         if let directive = dictatorDirective {
             let text = directive.mode == .draft
-                ? "✎ Drafting from your brief"
+                ? draftChipTitle
                 : "✉ Dear Dictator: \(directive.instructions)"
             Text(text)
                 .font(.system(size: 9.5, weight: .semibold))
@@ -191,7 +204,9 @@ internal struct FloatingRecorderView: View {
                 .frame(maxWidth: 300, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(directive.mode == .draft
-                    ? "Your spoken brief (left) is never pasted. Dictator is writing the message for you."
+                    ? (isDraftReady
+                        ? "Your spoken brief (left) is never pasted. Dictator wrote this message from it."
+                        : "Your spoken brief (left) is never pasted. Dictator writes the message from it.")
                     : "Your note to Dictator: \(directive.instructions)\nIt guides the rewrite and is never pasted.")
         }
     }

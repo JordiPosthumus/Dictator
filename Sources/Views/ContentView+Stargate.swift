@@ -403,6 +403,12 @@ internal extension ContentView {
                 if isDraft && result.upgradedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     stargatePhase = .failed(message: "Dictator returned an empty draft. Double-tap ⌘⌘ to try again.")
                     updateRecordingWindowSize()
+                    if !isCardHovered && !isDictatorInputOpen {
+                        let hold: TimeInterval = 3.5
+                        dismissDuration = hold
+                        remainingDismissDuration = hold
+                        scheduleAutoDismiss(after: hold, requestID: runSessionID)
+                    }
                     return
                 }
 

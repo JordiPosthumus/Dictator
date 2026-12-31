@@ -55,4 +55,35 @@ final class DictatorDirectiveTests: XCTestCase {
         XCTAssertEqual(split.directive?.mode, .draft)
         XCTAssertEqual(split.directive?.instructions, "draft a reply to Sam. Dear Dictator, keep it warm.")
     }
+
+    func testTrailingNoteKeepsTheOutboundQuestionMark() {
+        let split = DictatorAddressParser.split(
+            "Can you check the deploy logs? Dear Dictator, make it more direct."
+        )
+        XCTAssertEqual(split.message, "Can you check the deploy logs?")
+        XCTAssertEqual(split.directive?.mode, .edit)
+        XCTAssertEqual(split.directive?.instructions, "make it more direct.")
+    }
+
+    func testClausePunctuationBeforeANoteIsDropped() {
+        let comma = DictatorAddressParser.split("Sounds good, Dear Dictator, keep it brief.")
+        XCTAssertEqual(comma.message, "Sounds good")
+        XCTAssertEqual(comma.directive?.instructions, "keep it brief.")
+
+        let emDash = DictatorAddressParser.split("Sounds good — Dear Dictator, keep it brief.")
+        XCTAssertEqual(emDash.message, "Sounds good")
+        XCTAssertEqual(emDash.directive?.instructions, "keep it brief.")
+    }
+
+    func testNewlineBeforeANoteStartsEditMode() {
+        let split = DictatorAddressParser.split("Ship the branch.\nDear Dictator, keep it warm.")
+        XCTAssertEqual(split.message, "Ship the branch.")
+        XCTAssertEqual(split.directive?.mode, .edit)
+        XCTAssertEqual(split.directive?.instructions, "keep it warm.")
+    }
+
+    func testQuotedMidSentenceMentionIsNotADirective() {
+        let text = "I told the team that “Dear Dictator, keep it short” was our codename for the editor."
+        XCTAssertNil(DictatorAddressParser.split(text).directive)
+    }
 }

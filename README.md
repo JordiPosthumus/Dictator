@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Talk to it like a colleague: end a dictation with <strong>“Dear Dictator, …”</strong> to steer the rewrite, or start with it and Dictator drafts the whole message for you.
+  With the Stargate co-author switched on, talk to it like a colleague: end a dictation with <strong>“Dear Dictator, …”</strong> to steer the rewrite, or start with it and Dictator drafts the whole message for you.
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@ Speak at full conversational speed — think out loud, backtrack mid-sentence, r
 
 ## ✉ Dear Dictator: Talk to Your Co-Pilot
 
-Sometimes you know exactly how you want a message improved, or you would rather not write it at all. Just say so, out loud, in the same breath. Anything you address to **“Dear Dictator”** goes to Dictator, never to the person or AI you are writing to.
+Sometimes you know exactly how you want a message improved, or you would rather not write it at all. With the Stargate co-author on, just say so, out loud, in the same breath. Anything you address to **“Dear Dictator”** goes to Dictator, never to the person or AI you are writing to.
 
 | Where you say it | What happens | Example |
 | :--- | :--- | :--- |
@@ -42,10 +42,11 @@ Sometimes you know exactly how you want a message improved, or you would rather 
 
 A few things are guaranteed:
 
-- **Your note is never pasted.** It is split off inside the app the instant you release the key, before anything reaches the clipboard, and it is never saved to history or memory.
-- **Your brief is never pasted either.** In draft mode Dictator leaves your clipboard untouched until the draft is ready. The left card reads **YOUR BRIEF · NOT PASTED** and the thermometer reads **DRAFT**.
+- **Your note is never pasted.** It is split off inside the app the instant you release the key, before anything reaches the clipboard. It stays out of transcription history and workspace memory; like any run, the local Flight Log keeps the full prompt so you can inspect what was sent.
+- **Your brief is never pasted either.** In draft mode Dictator leaves your clipboard untouched until the draft is ready. The left card shows **YOUR BRIEF** with **NOT PASTED**, and the thermometer reads **DRAFT**. Once a draft is accepted, it replaces the brief in transcription history.
 - **Questions stay questions.** A brief that says *“ask the agent why the benchmark fails”* produces that question for the agent. Dictator never answers it on the agent's behalf.
 - **You can see it was heard.** An amber **✉ Dear Dictator** tag shows your note on the result.
+- **SUGGEST still applies.** With SUGGEST on, Dictator may add one useful idea or detail; with it off, both notes and drafts stay polish-only.
 - Small speech-to-text slips are fine (*“Dear dictator,”*, *“Dear, Dictator:”*). A passing mention mid-sentence is ignored.
 
 <p align="center">
@@ -75,7 +76,7 @@ Dictator was designed first and foremost to pair **100% local on-device speech**
 </p>
 
 1. **Hold Right `⌘` and Talk:** Words stream live while the HAL 9000 ruby optical iris pulses with your real 3-band voice spectrum.
-2. **Release Right `⌘` (Zero Wait):** Your **Raw** transcript is copied to your clipboard the instant you let go. Want raw text with zero delay? Hit **`⌘V`** immediately — Dictator pastes and vanishes in `110 ms`, cancelling any unneeded LLM work.
+2. **Release Right `⌘` (Zero Wait):** Your **Raw** transcript is copied to your clipboard the instant you let go. Want raw text with zero delay? Hit **`⌘V`** immediately — Dictator pastes and vanishes in `110 ms`, cancelling any unneeded LLM work. With a Dear Dictator brief, the clipboard stays untouched until the draft is ready.
 3. **Living Neural Brain → Side-by-Side Choice + Spiciness Thermometer:** While your model reasons, a translucent neural brain comes alive inside the right card (locking window height so fast thinking tokens never jerk your screen). Impulses fire at irregular, word-driven moments along ridges traced from the glyph's folds, surge in speed, split at junctions or flow straight through them into the next ridge, and drift through mint, cyan, periwinkle, coral, and amber. Junctions swell with a soft afterglow as they fire, and tiny electric sparks crackle off them, so no two thinking sessions ever look the same. The full-height eye cockpit centers the optical iris above the `VISION · MEMORY · AUTO · SUGGEST` switches. The instant it finishes, **Raw** and **✦ Processed** sit side by side inside a consistent `1080 pt` dual-card cockpit with a vertical **Spiciness Thermometer** dead-center between them — **Emerald Green (`NO EDITS`)**, **Calm Sky-Blue (`MODEST`)**, or **Red (`🔥 SPICY`)** — so you know in `0.1 s` whether it made minor polish or a major expansion worth reading before you hit **`⌘V`**.
 4. **Double-Tap `⌘⌘` Anytime to Swap:** Want Raw after all — or want to flip back to Processed? Double-tap Command (**`[⌘][⌘] Swap`**) as many times as you like to toggle the glowing armed card, then hit **`⌘V`** to paste and auto-hide.
 5. **Fix Once, Remember Forever (`✎` → `+ Remember`):** Click `✎` on either card to tweak a proper noun inline; Dictator spots the correction and offers a 1-click **`+ Remember`** dictionary rule so both local speech post-processing and your LLM co-pilot nail the spelling from then on.
@@ -133,7 +134,7 @@ Right underneath the optical eye sit four physical-feeling toggles so you always
 | **`VISION`** | Attaches a crisp snapshot of your active window (`ScreenCaptureKit`, downscaled to `<= 1344 px` JPEG) matched by frontmost OS `windowID`, with split-pane air-gapping so adjacent unfocused panes are ignored. | **RAM-only** (never written to disk). Auto-mutes on password managers, secure fields, `.env` / key files, personal chats, and Private/Incognito or unverified browser windows. Falls back cleanly to text-only if a model is non-vision. |
 | **`MEMORY`** | Keeps a rolling thread of your recent dictations so multi-turn trains of thought compound effortlessly. Defaults to **45 minutes and 12 turns**, configurable in **Dashboard → Tuning** up to **6 hours and 40 turns** for fast local models. | Air-gapped per session (**conversation title + OS `windowID`**) inside **Current App / Workspace Only** by default so concurrent threads in the same repo never cross-pollute. Uses **immutable `[HH:mm:ss]` prefixes** + 15-minute quantized epochs for **70%+ 256-token KV prefix cache hits** on vLLM / Stargate. Raising the turn limit also raises the history word budget. |
 | **`AUTO`** | Automatically refines dictations of 5+ words in the background (`AMBIENT` mode outputs `[NOTE: NO_CHANGE]` when a short phrase is already crisp). | Flick off anytime to run in **Manual Summon** mode — pure local speech by default, double-tap **`⌘⌘`** only when you want the super-helper to elevate a prompt. A “Dear Dictator” note or brief always runs, whatever this switch says. |
-| **`SUGGEST`** | Lets Dictator add **one** high-value thing when it clearly makes the message better: the concrete file, error, or option behind a vague *“that”*, numbered questions so none get skipped, or one genuinely useful detail. | On by default and remembered. Never used for nagging, disclaimers, or filler. Flick it off for pure polish. |
+| **`SUGGEST`** | Lets Dictator add **one** high-value thing when it clearly makes the message better: the concrete file, error, or option behind a vague *“that”*, numbered questions so none get skipped, or one genuinely useful detail. | On by default and remembered. Never used for nagging, disclaimers, or filler. Flick it off for pure Gear 1 polish, even on big blank-slate asks or drafts. |
 
 ---
 
