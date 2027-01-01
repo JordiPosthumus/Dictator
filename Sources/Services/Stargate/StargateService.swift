@@ -100,7 +100,17 @@ internal enum StargateEndpointPreset: String, CaseIterable, Identifiable, Sendab
 
 internal struct StargateService: Sendable {
     private static let sessionAffinityID = "dictator-\(UUID().uuidString.prefix(8))"
-    var session: URLSession = .shared
+    /// Long reasoning must not be cut off by a short idle or resource deadline. This ceiling is
+    /// effectively unbounded (about 68 years) while still giving URLSession a finite interval.
+    /// Generation length itself is left to the model/server (no max_tokens cap).
+    static let unboundedRequestTimeout: TimeInterval = TimeInterval(Int32.max)
+    private static let unboundedSession: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = unboundedRequestTimeout
+        configuration.timeoutIntervalForResource = unboundedRequestTimeout
+        return URLSession(configuration: configuration)
+    }()
+    var session: URLSession = StargateService.unboundedSession
 
     static func isTransientConnectionOffline(_ error: Error) -> Bool {
         let nsError = error as NSError
@@ -268,20 +278,14 @@ internal struct StargateService: Sendable {
         let endpoint = try Self.makeURL(baseURL: baseURL, path: "chat/completions")
         let startedAt = CFAbsoluteTimeGetCurrent()
 
-        let requestBody = Self.encodeChatRequestJSON(
+        let request = Self.makeStreamingRequest(
+            endpoint: endpoint,
             model: model,
             payload: payload,
-            windowSnapshot: windowSnapshot
+            windowSnapshot: windowSnapshot,
+            apiKey: apiKey,
+            affinityID: Self.sessionAffinityID
         )
-
-        var request = URLRequest(url: endpoint)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-        request.setValue(Self.sessionAffinityID, forHTTPHeaderField: "x-ds4-affinity")
-        Self.applyAuthorizationHeader(to: &request, apiKey: apiKey)
-        request.timeoutInterval = 75.0
-        request.httpBody = requestBody
 
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse else {
@@ -431,10 +435,32 @@ internal struct StargateService: Sendable {
             ],
             "stream": true,
             "stream_options": ["include_usage": true],
-            "temperature": 0.35,
-            "max_tokens": 4096
+            "temperature": 0.35
         ]
         return (try? JSONSerialization.data(withJSONObject: root, options: [.withoutEscapingSlashes])) ?? Data()
+    }
+
+    static func makeStreamingRequest(
+        endpoint: URL,
+        model: String,
+        payload: StargatePromptPayload,
+        windowSnapshot: ActiveWindowSnapshot?,
+        apiKey: String?,
+        affinityID: String
+    ) -> URLRequest {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.setValue(affinityID, forHTTPHeaderField: "x-ds4-affinity")
+        applyAuthorizationHeader(to: &request, apiKey: apiKey)
+        request.timeoutInterval = unboundedRequestTimeout
+        request.httpBody = encodeChatRequestJSON(
+            model: model,
+            payload: payload,
+            windowSnapshot: windowSnapshot
+        )
+        return request
     }
 
     static func decodeNonStreamingCompletion(

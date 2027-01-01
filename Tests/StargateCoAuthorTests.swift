@@ -430,6 +430,45 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertTrue(res.usedVisionSnapshot)
     }
 
+    func testStreamingRequestLeavesOutputLengthUncappedAndHasNoPracticalTimeout() throws {
+        let payload = StargatePromptPayload(
+            systemPrompt: "sys",
+            userPrompt: "write a long, thorough answer",
+            targetBreadcrumb: "App",
+            includedSameTargetCount: 0,
+            includedOtherWorkspaceCount: 0,
+            includedDictionaryTermsCount: 0
+        )
+        let endpoint = try StargateService.makeURL(
+            baseURL: "http://127.0.0.1:30000/v1",
+            path: "chat/completions"
+        )
+        let request = StargateService.makeStreamingRequest(
+            endpoint: endpoint,
+            model: "deepseek-v4.1-flash",
+            payload: payload,
+            windowSnapshot: nil,
+            apiKey: "test-key",
+            affinityID: "test-affinity"
+        )
+        let body = try XCTUnwrap(request.httpBody)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+
+        XCTAssertNil(json["max_tokens"], "Omitting max_tokens lets the model/server choose output length")
+        XCTAssertNil(json["max_completion_tokens"], "No alternate completion cap either")
+        XCTAssertEqual(json["stream"] as? Bool, true)
+        XCTAssertEqual(json["model"] as? String, "deepseek-v4.1-flash")
+        XCTAssertNotNil(json["stream_options"])
+
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Accept"), "text/event-stream")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer test-key")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "x-ds4-affinity"), "test-affinity")
+        XCTAssertEqual(request.timeoutInterval, StargateService.unboundedRequestTimeout)
+        XCTAssertGreaterThan(request.timeoutInterval, 10 * 365 * 24 * 60 * 60, "No practical thinking timeout")
+    }
+
     // MARK: - BareTapCoordinator & Roomy 860pt HAL 9000 HUD Render
 
     @MainActor
@@ -470,7 +509,7 @@ final class StargateCoAuthorTests: XCTestCase {
         XCTAssertTrue(sysPrompt.contains("grill-me"))
         XCTAssertFalse(sysPrompt.contains("—"), "The static system prompt should not model em-dash style")
 
-        // Verify Gear badge parsing (including combined `[NOTE: Gear 1 · NO_CHANGE]`) and 4096-token CoT headroom
+        // Verify Gear badge parsing (including combined `[NOTE: Gear 1 · NO_CHANGE]`) and uncapped CoT headroom
         let combinedNoChange = StargateContextOrganizer.parseModelOutput("[NOTE: Gear 1 · NO_CHANGE]")
         XCTAssertTrue(combinedNoChange.isNoChange)
         XCTAssertTrue(combinedNoChange.upgradedText.isEmpty)
@@ -498,7 +537,8 @@ final class StargateCoAuthorTests: XCTestCase {
             windowSnapshot: nil
         )
         let reqJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: reqData) as? [String: Any])
-        XCTAssertEqual(reqJSON["max_tokens"] as? Int, 4096)
+        XCTAssertNil(reqJSON["max_tokens"], "Dictator must not cap how much the model can think or write")
+        XCTAssertNil(reqJSON["max_completion_tokens"])
 
         // Verify 3-Level Spiciness Thermometer classification & locked 1040pt side-by-side frame across ALL 3 states (including NO EDITS!)
         let rawSample = "Sounds good my bro, let's check the audio research loop strategy before tonight."
